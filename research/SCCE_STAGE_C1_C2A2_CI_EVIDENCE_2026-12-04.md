@@ -69,17 +69,17 @@ In this parameterization, priority-weighted allocation reduces the lower-decile 
 
 ## 3. Paired bootstrap reanalysis against Market
 
-The artifact includes per-seed paired records. To avoid relying only on the experiment script's normal-approximation intervals, the raw 100-seed differences were reanalysed with a paired percentile bootstrap: 20,000 resamples, resampling seed 20261204. Each comparison matches the same seed and household-allocation rule. Intervals below are 95% bootstrap intervals.
+The artifact includes per-seed paired records. To avoid relying only on the experiment script's normal-approximation intervals, the raw 100-seed differences were reanalysed with a paired percentile bootstrap: 20,000 resamples, base seed 20261204. The utility derives an independent deterministic seed for each metric from the base seed and a stable metric counter. Each comparison matches the same seed and household-allocation rule. Intervals below are 95% bootstrap intervals.
 
 For the proportional household rule:
 
 | Regime minus Market | Overall fulfilment | Care fulfilment | Food fulfilment | Lower-decile essential fulfilment | Essential Gini |
 |---|---:|---:|---:|---:|---:|
-| Cellular | -0.0382 [-0.0396, -0.0368] | +0.0334 [+0.0293, +0.0374] | -0.0944 [-0.0980, -0.0909] | +0.2517 [+0.2495, +0.2540] | -0.2179 [-0.2202, -0.2155] |
-| Central | -0.0224 [-0.0256, -0.0194] | +0.0934 [+0.0767, +0.1089] | -0.0569 [-0.0619, -0.0519] | +0.0946 [+0.0916, +0.0976] | -0.0936 [-0.0996, -0.0874] |
-| Cooperative | +0.0372 [+0.0361, +0.0383] | +0.5227 [+0.5182, +0.5271] | -0.1517 [-0.1542, -0.1491] | +0.2678 [+0.2653, +0.2703] | -0.2114 [-0.2138, -0.2089] |
+| Cellular | -0.03819 [-0.03955, -0.03679] | +0.03340 [+0.02930, +0.03747] | -0.09437 [-0.09791, -0.09078] | +0.25174 [+0.24947, +0.25407] | -0.21786 [-0.22020, -0.21550] |
+| Central | -0.02244 [-0.02579, -0.01942] | +0.09338 [+0.07671, +0.10891] | -0.05687 [-0.06191, -0.05181] | +0.09464 [+0.09159, +0.09759] | -0.09357 [-0.09961, -0.08734] |
+| Cooperative | +0.03722 [+0.03616, +0.03828] | +0.52266 [+0.51823, +0.52706] | -0.15167 [-0.15422, -0.14905] | +0.26781 [+0.26537, +0.27033] | -0.21137 [-0.21382, -0.20891] |
 
-The cooperative-versus-market differences in fixed-price indices are +32.77 [+30.94, +34.62] for final consumption and +24.40 [+22.13, +26.67] for gross output. The additional coordination requirement is +12.42 [+12.35, +12.50] hours.
+The cooperative-versus-market differences in fixed-price indices are +32.77419 [+30.91464, +34.62318] for final consumption and +24.39571 [+22.13873, +26.64622] for gross output. The additional coordination requirement is +12.42190 [+12.34520, +12.49740] hours.
 
 Important code-path clarification: the Stage-B engine does charge coordination labour against productive capacity. Input-allocation coordination hours are subtracted from the current period's labour budget before the post-message production cap is applied. Final-goods coordination hours are carried in `pending_coordination_hours` and subtracted from the following period's labour budget. Therefore the gross output results already reflect most coordination opportunity cost through reduced productive capacity; it would be incorrect to claim that all coordination hours are simply omitted from production. There is, however, a finite-horizon boundary: final-period coordination hours are included in total coordination hours but remain pending beyond the 24-period output horizon. The reported indices are still gross physical-production/consumption indices, not net value added or output per total person-hour. A future frontier report should expose both coordination hours charged within the horizon and terminal pending coordination hours.
 
@@ -121,17 +121,17 @@ The table shows the paired difference `floor_priority - proportional` for seeds 
 
 | Regime | Floor fraction | Lower-decile essential fulfilment difference | Essential Gini difference |
 |---|---:|---:|---:|
-| Cellular | 0.25 | -0.02537 [-0.02884, -0.02196] | +0.02048 [+0.01849, +0.02241] |
-| Cellular | 0.50 | +0.00026 [-0.00096, +0.00148] | +0.00006 [-0.00022, +0.00032] |
+| Cellular | 0.25 | -0.02537 [-0.02884, -0.02185] | +0.02048 [+0.01847, +0.02242] |
+| Cellular | 0.50 | +0.00026 [-0.00100, +0.00147] | +0.00006 [-0.00021, +0.00032] |
 | Cellular | 0.75 | +0.00018 [-0.00033, +0.00076] | +0.00008 [-0.00001, +0.00018] |
-| Central | 0.25 | -0.00107 [-0.00280, +0.00047] | +0.00195 [+0.00119, +0.00277] |
-| Central | 0.50 | -0.00082 [-0.00192, +0.00021] | +0.00122 [+0.00062, +0.00190] |
-| Central | 0.75 | +0.00031 [-0.00011, +0.00078] | +0.00042 [+0.00011, +0.00077] |
-| Cooperative | 0.25 | -0.00784 [-0.01012, -0.00552] | +0.00653 [+0.00576, +0.00731] |
-| Cooperative | 0.50 | -0.00212 [-0.00384, -0.00036] | +0.00308 [+0.00271, +0.00344] |
-| Cooperative | 0.75 | -0.00028 [-0.00102, +0.00048] | +0.00090 [+0.00073, +0.00105] |
-| Market | 0.25 | +0.00005 [-0.00046, +0.00054] | -0.00042 [-0.00068, -0.00018] |
-| Market | 0.50 | -0.00001 [-0.00044, +0.00038] | -0.00046 [-0.00066, -0.00028] |
+| Central | 0.25 | -0.00107 [-0.00279, +0.00048] | +0.00195 [+0.00119, +0.00277] |
+| Central | 0.50 | -0.00082 [-0.00193, +0.00019] | +0.00122 [+0.00062, +0.00190] |
+| Central | 0.75 | +0.00031 [-0.00011, +0.00077] | +0.00042 [+0.00011, +0.00077] |
+| Cooperative | 0.25 | -0.00784 [-0.01007, -0.00554] | +0.00653 [+0.00577, +0.00732] |
+| Cooperative | 0.50 | -0.00212 [-0.00382, -0.00036] | +0.00308 [+0.00271, +0.00345] |
+| Cooperative | 0.75 | -0.00028 [-0.00102, +0.00047] | +0.00090 [+0.00073, +0.00105] |
+| Market | 0.25 | +0.00005 [-0.00045, +0.00054] | -0.00042 [-0.00067, -0.00019] |
+| Market | 0.50 | -0.00001 [-0.00045, +0.00037] | -0.00046 [-0.00066, -0.00027] |
 | Market | 0.75 | +0.00006 [-0.00007, +0.00022] | -0.00033 [-0.00047, -0.00019] |
 
 The 0.25 floor worsens the lower-decile result in Cellular and Cooperative under this priority-weighted residual rule. At 0.50 and 0.75 the differences are much smaller. These are sensitivity results on 20 paired seeds; they should not be used to choose a policy without broader held-out seeds and additional supply regimes.
@@ -161,7 +161,7 @@ python prototype/analyze_scce_stage_c_evidence.py \
   --output stage-c-bootstrap-summary.json
 ```
 
-The utility validates matching seed keys and fails closed when a comparison arm is missing. It does not rerun the economic simulations; it only analyses the archived paired outputs. The table endpoints above were originally computed with NumPy's `default_rng`; this standalone utility uses Python's standard-library `random.Random`. Both use the same paired percentile-bootstrap method, 20,000 resamples and fixed seeds, but their random streams differ, so the interval endpoints may vary slightly rather than matching bit-for-bit.
+The utility validates matching seed keys and fails closed when a comparison arm is missing. It does not rerun the economic simulations; it only analyses the archived paired outputs. The table endpoints in sections 3 and 5 have now been recomputed with the checked-in standard-library utility and the exact archived CI JSON artifacts. Each metric receives an independent deterministic stream (`base_seed + metric_counter`), and the displayed endpoints match the utility's output. The experiment JSON files remain the source of truth; rerunning the utility with the documented arguments reproduces the same bootstrap summaries.
 
 ## 8. Scope and limitations
 
