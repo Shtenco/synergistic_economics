@@ -26,6 +26,12 @@ A separate time budget is required for each person and period. A household with 
 
 ## 3. Time-budget state
 
+For each person-period record, the declared time endowment must not exceed the period's calendar duration:
+
+`0 < T_endowment <= T_period_duration`
+
+All people in the same simulation period must use the same period duration. A person may have a smaller endowment than the full period (for example, because the modelled person is only observed for part of the period), but may not be assigned more time than the calendar contains.
+
 For person `i` during period `t`, define protected time commitments:
 
 `T_protected = T_unpaid_care_commitment + T_rest_floor + T_learning + T_self_production + T_other_committed`

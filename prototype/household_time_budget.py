@@ -45,6 +45,7 @@ class HouseholdTimeBudget:
     household_id: str
     period: int
     time_endowment_minutes: int
+    period_duration_minutes: int
     unpaid_care_commitment_minutes: int = 0
     rest_floor_minutes: int = 0
     learning_minutes: int = 0
@@ -57,6 +58,11 @@ class HouseholdTimeBudget:
         _nonempty(self.household_id, "household_id")
         _minutes(self.period, "period", allow_zero=False)
         _minutes(self.time_endowment_minutes, "time_endowment_minutes", allow_zero=False)
+        _minutes(self.period_duration_minutes, "period_duration_minutes", allow_zero=False)
+        if self.time_endowment_minutes > self.period_duration_minutes:
+            raise HouseholdTimeBudgetError(
+                "person time endowment exceeds simulation period duration"
+            )
         for field in (
             "unpaid_care_commitment_minutes", "rest_floor_minutes", "learning_minutes",
             "self_production_minutes", "other_committed_minutes",
@@ -150,6 +156,7 @@ def validate_time_budgets(
         raise HouseholdTimeBudgetError("at least one person time budget is required")
     result: dict[str, HouseholdTimeBudget] = {}
     periods: set[int] = set()
+    period_durations: set[int] = set()
     for budget in budgets:
         if not isinstance(budget, HouseholdTimeBudget):
             raise HouseholdTimeBudgetError("all budgets must be HouseholdTimeBudget values")
@@ -157,8 +164,11 @@ def validate_time_budgets(
             raise HouseholdTimeBudgetError("duplicate person time budget")
         result[budget.person_id] = budget
         periods.add(budget.period)
+        period_durations.add(budget.period_duration_minutes)
     if len(periods) != 1:
         raise HouseholdTimeBudgetError("all person budgets must use the same period")
+    if len(period_durations) != 1:
+        raise HouseholdTimeBudgetError("all person budgets must use the same period duration")
     return result
 
 

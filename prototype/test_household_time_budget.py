@@ -16,7 +16,7 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
     def setUp(self):
         self.budget = HouseholdTimeBudget(
             person_id="person-001", household_id="cell-1:hh-001", period=1,
-            time_endowment_minutes=10080,
+            time_endowment_minutes=10080, period_duration_minutes=10080,
             unpaid_care_commitment_minutes=600,
             rest_floor_minutes=3360,
             learning_minutes=240,
@@ -63,7 +63,7 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         with self.assertRaises(HouseholdTimeBudgetError):
             HouseholdTimeBudget(
                 person_id="p", household_id="hh", period=1,
-                time_endowment_minutes=100, unpaid_care_commitment_minutes=30,
+                time_endowment_minutes=100, period_duration_minutes=100, unpaid_care_commitment_minutes=30,
                 rest_floor_minutes=40, voluntary_work_offer_minutes=31,
             )
 
@@ -71,7 +71,21 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         for value in (True, 1.5, "60"):
             with self.subTest(value=value):
                 with self.assertRaises(HouseholdTimeBudgetError):
-                    HouseholdTimeBudget("p", "hh", 1, value)
+                    HouseholdTimeBudget("p", "hh", 1, value, 10080)
+
+    def test_time_endowment_cannot_exceed_period_duration(self):
+        with self.assertRaises(HouseholdTimeBudgetError):
+            HouseholdTimeBudget(
+                "p", "hh", 1, 10081, 10080,
+            )
+
+    def test_person_budgets_must_share_period_duration(self):
+        second = HouseholdTimeBudget(
+            "person-002", self.budget.household_id, 1,
+            9000, 9000,
+        )
+        with self.assertRaises(HouseholdTimeBudgetError):
+            validate_time_budgets([self.budget, second])
 
     def test_duplicate_person_budget_is_rejected(self):
         with self.assertRaises(HouseholdTimeBudgetError):
@@ -85,7 +99,7 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
     def test_two_people_in_one_household_have_separate_budgets(self):
         second_budget = HouseholdTimeBudget(
             person_id="person-002", household_id=self.budget.household_id,
-            period=1, time_endowment_minutes=10080,
+            period=1, time_endowment_minutes=10080, period_duration_minutes=10080,
             rest_floor_minutes=3360, voluntary_work_offer_minutes=3000,
         )
         second_offer = VoluntaryLaborOffer("offer-2", "person-002", 1, "food-processing", 1500)
@@ -171,7 +185,7 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
 
     def test_zero_time_endowment_and_malformed_status_are_rejected(self):
         with self.assertRaises(HouseholdTimeBudgetError):
-            HouseholdTimeBudget("p", "hh", 1, 0)
+            HouseholdTimeBudget("p", "hh", 1, 0, 10080)
         with self.assertRaises(HouseholdTimeBudgetError):
             VoluntaryLaborOffer("offer-bad", "p", 1, "skill", 10, status=[])
 
