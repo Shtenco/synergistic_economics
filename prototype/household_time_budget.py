@@ -77,12 +77,9 @@ class HouseholdTimeBudget:
         )
 
     @property
-    def unoffered_minutes(self) -> int:
-        """Time not protected and not included in any voluntary offer."""
-        return (
-            self.time_endowment_minutes - self.protected_minutes
-            - self.voluntary_work_offer_minutes
-        )
+    def maximum_offerable_minutes(self) -> int:
+        """Maximum time that could be offered after protected commitments."""
+        return self.time_endowment_minutes - self.protected_minutes
 
 
 @dataclass(frozen=True)
@@ -246,25 +243,45 @@ def validate_labor_assignments(
         if used > budget_by_person[person_id].voluntary_work_offer_minutes:
             raise HouseholdTimeBudgetError("accepted work exceeds person's offered time")
 
+    unoffered_time = {
+        person_id: (
+            budget.maximum_offerable_minutes - offered_by_person.get(person_id, 0)
+        )
+        for person_id, budget in sorted(budget_by_person.items())
+    }
+    unassigned_offer = {
+        person_id: (
+            offered_by_person.get(person_id, 0) - by_person.get(person_id, 0)
+        )
+        for person_id in sorted(budget_by_person)
+    }
+    uncommitted = {
+        person_id: (
+            budget.maximum_offerable_minutes - by_person.get(person_id, 0)
+        )
+        for person_id, budget in sorted(budget_by_person.items())
+    }
+    unused_offer_ceiling = {
+        person_id: (
+            budget.voluntary_work_offer_minutes - offered_by_person.get(person_id, 0)
+        )
+        for person_id, budget in sorted(budget_by_person.items())
+    }
+    if any(
+        unoffered_time[person_id] + unassigned_offer[person_id]
+        != uncommitted[person_id]
+        for person_id in budget_by_person
+    ):
+        raise HouseholdTimeBudgetError("time commitment reconciliation failed")
+
     return {
         "assigned_minutes_by_person": dict(sorted(by_person.items())),
         "assigned_minutes_by_offer": dict(sorted(by_offer.items())),
         "assigned_minutes_by_task": dict(sorted(by_task.items())),
-        "unassigned_offer_minutes_by_person": {
-            person_id: offered_by_person.get(person_id, 0) - by_person.get(person_id, 0)
-            for person_id in sorted(budget_by_person)
-        },
-        "unoffered_capacity_minutes_by_person": {
-            person_id: budget.unoffered_minutes
-            for person_id, budget in sorted(budget_by_person.items())
-        },
-        "uncommitted_minutes_by_person": {
-            person_id: (
-                budget.time_endowment_minutes - budget.protected_minutes
-                - by_person.get(person_id, 0)
-            )
-            for person_id, budget in sorted(budget_by_person.items())
-        },
+        "unassigned_offer_minutes_by_person": unassigned_offer,
+        "unoffered_time_minutes_by_person": unoffered_time,
+        "unused_offer_ceiling_minutes_by_person": unused_offer_ceiling,
+        "uncommitted_minutes_by_person": uncommitted,
     }
 
 

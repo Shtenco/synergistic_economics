@@ -37,12 +37,18 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
 
     def test_budget_conserves_time_and_offer_is_not_obligation(self):
         self.assertEqual(self.budget.protected_minutes, 4980)
-        self.assertEqual(self.budget.unoffered_minutes, 2700)
+        self.assertEqual(self.budget.maximum_offerable_minutes, 5100)
         result = validate_labor_assignments([self.budget], [self.offer], [self.task], [])
         self.assertEqual(result["assigned_minutes_by_person"], {})
         self.assertEqual(result["unassigned_offer_minutes_by_person"][self.budget.person_id], 1800)
         self.assertEqual(result["uncommitted_minutes_by_person"][self.budget.person_id], 5100)
-        self.assertEqual(result["unoffered_capacity_minutes_by_person"][self.budget.person_id], 2700)
+        self.assertEqual(result["unoffered_time_minutes_by_person"][self.budget.person_id], 3300)
+        self.assertEqual(result["unused_offer_ceiling_minutes_by_person"][self.budget.person_id], 600)
+        self.assertEqual(
+            result["unoffered_time_minutes_by_person"][self.budget.person_id]
+            + result["unassigned_offer_minutes_by_person"][self.budget.person_id],
+            result["uncommitted_minutes_by_person"][self.budget.person_id],
+        )
 
     def test_valid_assignment_is_bounded_by_offer_and_task(self):
         assignment = LaborAssignment("a-1", "offer-1", "task-1", 1200)
@@ -50,6 +56,8 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         self.assertEqual(result["assigned_minutes_by_person"][self.budget.person_id], 1200)
         self.assertEqual(result["unassigned_offer_minutes_by_person"][self.budget.person_id], 600)
         self.assertEqual(result["uncommitted_minutes_by_person"][self.budget.person_id], 3900)
+        self.assertEqual(result["unoffered_time_minutes_by_person"][self.budget.person_id], 3300)
+        self.assertEqual(result["unused_offer_ceiling_minutes_by_person"][self.budget.person_id], 600)
 
     def test_protected_time_plus_offer_cannot_exceed_total(self):
         with self.assertRaises(HouseholdTimeBudgetError):
@@ -100,6 +108,19 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         withdrawn = VoluntaryLaborOffer("offer-w", self.budget.person_id, 1, "food-processing", 100, status="WITHDRAWN")
         with self.assertRaises(HouseholdTimeBudgetError):
             validate_labor_assignments([self.budget], [withdrawn], [self.task], [LaborAssignment("a-w", "offer-w", "task-1", 50)])
+
+    def test_withdrawn_offer_releases_time_back_to_unoffered_pool(self):
+        withdrawn = VoluntaryLaborOffer(
+            "offer-w", self.budget.person_id, 1, "food-processing", 1800,
+            status="WITHDRAWN",
+        )
+        result = validate_labor_assignments(
+            [self.budget], [withdrawn], [self.task], [],
+        )
+        self.assertEqual(result["unoffered_time_minutes_by_person"][self.budget.person_id], 5100)
+        self.assertEqual(result["unassigned_offer_minutes_by_person"][self.budget.person_id], 0)
+        self.assertEqual(result["unused_offer_ceiling_minutes_by_person"][self.budget.person_id], 2400)
+        self.assertEqual(result["uncommitted_minutes_by_person"][self.budget.person_id], 5100)
 
     def test_task_demand_cannot_be_overfilled(self):
         with self.assertRaises(HouseholdTimeBudgetError):
