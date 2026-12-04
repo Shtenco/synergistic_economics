@@ -1,0 +1,113 @@
+# SCCE Stage-C1 / Stage-C2-A2 paired evidence review — 2026-12-04
+
+## Evidence provenance
+
+- Repository: `Shtenco/synergistic_economics`
+- Evidence-producing workflow run: [#2432](https://github.com/Shtenco/synergistic_economics/actions/runs/47407748988)
+- Evidence-producing source commit: `1ba555af89a68eaf2d57a55033eaac0b16f978e4`
+- Artifact: `synergy-stage-c-experiment-evidence`, artifact ID `15882140236`
+- Unit/prototype test job: 649 tests passed; an additional 9-test validation step passed.
+- Cross-repository job in run #2432: failed only in the global Maps viewer npm dependency-install step. The pinned E2E, Metaverse tests, Maps trust/spatial tests, Maps primary Cesium build, global Maps Python ingestion tests, live Kazakhstan sample and HardNAV accounting regressions all passed. A subsequent workflow run #2433 passed the cross-repository job after the global Maps install was changed to use npm legacy peer resolution; see [run #2433](https://github.com/Shtenco/synergistic_economics/actions/runs/47413597301).
+
+The JSON files are synthetic simulation outputs, not observed economic data.
+
+## 1. Experiment design
+
+### Stage-C1 distribution sensitivity
+
+- 24 periods, 7 cells, 10 households per cell (70 households).
+- Economic regimes: market, central, cooperative, cellular.
+- Household allocation rules: proportional, priority-weighted, floor-priority.
+- Compound shock; priority dispersion 0.4; cellular reach 2 hops.
+- Floor fractions: 0.25 and 0.75 with 20 paired seeds each; 0.50 with 100 paired seeds.
+- For the floor-fraction comparison below, use only seeds 1–20 in all three artifacts. This makes the three floor settings directly paired on the same seed set. The 100-seed 0.50 artifact is not compared as a 100-versus-20 unpaired contrast.
+
+### Stage-C2-A2 endogenous household feedback
+
+- 100 paired seeds, 24 periods, 70 synthetic households.
+- Four economic regimes × three household allocation rules.
+- Compound shock, 0.50 essential floor, backlog-first service, retention 0.50, maximum backlog 1 period and maximum queue age 3 periods.
+- 1,200 regime/household-rule/seed records.
+
+## 2. Stage-C2-A2: proportional household allocation
+
+The table reports means over 100 seeds. Fulfilment values are fractions of modelled demand; Gini is unitless. Output and consumption are fixed-price synthetic indices.
+
+| Metric | Cellular | Central | Cooperative | Market |
+|---|---:|---:|---:|---:|
+| Current overall fulfilment | 0.4366 | 0.4524 | **0.5121** | 0.4748 |
+| Current essential fulfilment | 0.3992 | 0.4410 | **0.4465** | 0.4691 |
+| Current care fulfilment | 0.4920 | 0.5520 | **0.9812** | 0.4586 |
+| Current food fulfilment | 0.3772 | 0.4147 | 0.3199 | **0.4716** |
+| Cumulative lower-decile essential fulfilment | 0.2914 | 0.1343 | **0.3075** | 0.0397 |
+| Cumulative essential-fulfilment Gini | 0.2007 | 0.3250 | **0.2072** | 0.4186 |
+| Ending essential backlog | 0.6655 | 0.8111 | **0.0212** | 0.4491 |
+| Fixed-price final consumption index | 775.50 | 769.63 | **828.30** | 795.52 |
+| Fixed-price gross output index | 853.00 | 849.85 | **915.87** | 891.47 |
+| Coordination hours per run | 107.96 | 17.07 | 28.58 | 16.16 |
+
+The cooperative regime is strongest on overall fulfilment, care service, lower-decile fulfilment, backlog reduction and the two fixed-price indices in this configuration. It is weakest on current food fulfilment. This is a multi-objective trade-off, not a universal ranking.
+
+Market has the highest current food fulfilment in this configuration, but its cumulative lower-decile essential fulfilment is only 0.0397 and its essential Gini is 0.4186. The result describes this synthetic model and parameterization only.
+
+Cellular has a materially higher coordination-hours total. The gross-output index does not subtract coordination time, so it is not a net productivity measure. The model must account for coordination as an explicit labour input before comparing net output per total hour.
+
+## 3. Paired bootstrap reanalysis against Market
+
+The artifact includes per-seed paired records. To avoid relying only on the experiment script's normal-approximation intervals, the raw 100-seed differences were reanalysed with a paired percentile bootstrap: 20,000 resamples, resampling seed 20261204. Each comparison matches the same seed and household-allocation rule. Intervals below are 95% bootstrap intervals.
+
+For the proportional household rule:
+
+| Regime minus Market | Overall fulfilment | Care fulfilment | Food fulfilment | Lower-decile essential fulfilment | Essential Gini |
+|---|---:|---:|---:|---:|---:|
+| Cellular | -0.0382 [-0.0396, -0.0368] | +0.0334 [+0.0293, +0.0374] | -0.0944 [-0.0980, -0.0909] | +0.2517 [+0.2495, +0.2540] | -0.2179 [-0.2202, -0.2155] |
+| Central | -0.0224 [-0.0256, -0.0194] | +0.0934 [+0.0767, +0.1089] | -0.0569 [-0.0619, -0.0519] | +0.0946 [+0.0916, +0.0976] | -0.0936 [-0.0996, -0.0874] |
+| Cooperative | +0.0372 [+0.0361, +0.0383] | +0.5227 [+0.5182, +0.5271] | -0.1517 [-0.1542, -0.1491] | +0.2678 [+0.2653, +0.2703] | -0.2114 [-0.2138, -0.2089] |
+
+The cooperative-versus-market differences in fixed-price indices are +32.77 [+30.94, +34.62] for final consumption and +24.40 [+22.13, +26.67] for gross output. The additional coordination requirement is +12.42 [+12.35, +12.50] hours. These indices remain gross and do not deduct labour opportunity cost.
+
+The sign of the Gini difference is interpreted as a change in inequality: negative means lower inequality than Market. Bootstrap intervals quantify seed-to-seed uncertainty within this simulation design; they do not quantify model misspecification or external validity.
+
+## 4. Stage-C1 floor-priority sensitivity
+
+The floor-priority allocator first attempts to serve a proportional floor share of each household's essential claim. If total available supply is below the sum of floor claims, the floor itself is shared proportionally and there is no residual capacity for priority-weighted allocation. If supply exceeds the floor claims, residual supply is allocated by essential priority.
+
+This matters for interpretation: a floor fraction is not a guarantee that every household actually receives that fraction of need under scarcity. It is a first-stage claim protected only when aggregate supply is sufficient.
+
+The table shows the paired difference `floor_priority - proportional` for seeds 1–20. Intervals are paired percentile-bootstrap 95% intervals from 20,000 resamples. Values are changes in fulfilment fractions; multiply by 100 for percentage points.
+
+| Regime | Floor fraction | Lower-decile essential fulfilment difference | Essential Gini difference |
+|---|---:|---:|---:|
+| Cellular | 0.25 | -0.02537 [-0.02884, -0.02196] | +0.02048 [+0.01849, +0.02241] |
+| Cellular | 0.50 | +0.00026 [-0.00096, +0.00148] | +0.00006 [-0.00022, +0.00032] |
+| Cellular | 0.75 | +0.00018 [-0.00033, +0.00076] | +0.00008 [-0.00001, +0.00018] |
+| Central | 0.25 | -0.00107 [-0.00280, +0.00047] | +0.00195 [+0.00119, +0.00277] |
+| Central | 0.50 | -0.00082 [-0.00192, +0.00021] | +0.00122 [+0.00062, +0.00190] |
+| Central | 0.75 | +0.00031 [-0.00011, +0.00078] | +0.00042 [+0.00011, +0.00077] |
+| Cooperative | 0.25 | -0.00784 [-0.01012, -0.00552] | +0.00653 [+0.00576, +0.00731] |
+| Cooperative | 0.50 | -0.00212 [-0.00384, -0.00036] | +0.00308 [+0.00271, +0.00344] |
+| Cooperative | 0.75 | -0.00028 [-0.00102, +0.00048] | +0.00090 [+0.00073, +0.00105] |
+| Market | 0.25 | +0.00005 [-0.00046, +0.00054] | -0.00042 [-0.00068, -0.00018] |
+| Market | 0.50 | -0.00001 [-0.00044, +0.00038] | -0.00046 [-0.00066, -0.00028] |
+| Market | 0.75 | +0.00006 [-0.00007, +0.00022] | -0.00033 [-0.00047, -0.00019] |
+
+The 0.25 floor worsens the lower-decile result in Cellular and Cooperative under this priority-weighted residual rule. At 0.50 and 0.75 the differences are much smaller. These are sensitivity results on 20 paired seeds; they should not be used to choose a policy without broader held-out seeds and additional supply regimes.
+
+A required next diagnostic is the fraction of cell × product × period observations in which (a) supply is below aggregate floor claims, (b) the floor is fully met with residual capacity, and (c) the floor claims exceed individual household supply. The current aggregate report does not expose this activation rate.
+
+## 5. Interpretation and next experiments
+
+1. Add explicit coordination time to the labour ledger and compute gross output, total labour hours, and net output under a transparent opportunity-cost convention. Do not subtract hours from output indices without a documented conversion.
+2. Extend C2-B1 into C2-B2: skill- and task-specific matching, location/travel constraints, scheduling windows, task capacity and productivity. A voluntary offer is a ceiling, not proof of accepted or completed work.
+3. Keep unpaid care commitments distinct from care-service demand and from care actually delivered. The queue's care units must not be converted to hours without a service technology and explicit provider-side time records.
+4. Add the floor-activation diagnostics above, then run a larger paired sweep over supply scarcity, priority dispersion and floor fractions.
+5. Use held-out seed blocks and multi-topology scenarios before drawing any comparative conclusions.
+
+## 6. Scope and limitations
+
+- All households, shocks, production indices and economic regimes are synthetic.
+- The experiment does not establish causal effects in real economies.
+- Confidence intervals describe seed variation conditional on the chosen model and parameterization.
+- The 20-seed floor sensitivity is exploratory.
+- Gross output and final-consumption indices do not deduct coordination labour.
+- The current C2-B1 module validates time budgets and voluntary assignments but is not yet connected to production output, wages, ownership, or endogenous labour-supply behaviour.
