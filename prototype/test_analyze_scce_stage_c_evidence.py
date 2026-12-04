@@ -20,6 +20,12 @@ class PairedBootstrapEvidenceTests(unittest.TestCase):
         self.assertEqual(first["mean"], 0.0)
         self.assertEqual(first["n"], 3)
 
+    def test_non_finite_bootstrap_values_are_rejected(self):
+        with self.assertRaises(EvidenceAnalysisError):
+            paired_bootstrap_summary([0.0, float("nan")], resamples=10)
+        with self.assertRaises(EvidenceAnalysisError):
+            percentile([0.0, 1.0], float("nan"))
+
     def test_c2_requires_matched_market_seed(self):
         data = {
             "paired_runs": [
