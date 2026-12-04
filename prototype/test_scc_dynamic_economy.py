@@ -350,6 +350,14 @@ class StageBPhysicalEconomyTests(unittest.TestCase):
             cellular["0.05"]["metrics"]["total_coordination_hours"]["mean"],
             cellular["0.01"]["metrics"]["total_coordination_hours"]["mean"],
         )
+        self.assertIn(
+            "ending_pending_coordination_hours",
+            cellular["0.05"]["metrics"],
+        )
+        self.assertGreater(
+            cellular["0.05"]["metrics"]["ending_pending_coordination_hours"]["mean"],
+            cellular["0.0"]["metrics"]["ending_pending_coordination_hours"]["mean"],
+        )
         with self.assertRaises(DynamicEconomyError):
             coordination_frontier(runs=3, hours_levels=(0.01, 0.05))
 

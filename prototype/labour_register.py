@@ -2,6 +2,7 @@
 from __future__ import annotations
 from decimal import Decimal
 from durable_event_register import DurableEventRegister, RegisterError, finite_decimal, required_text
+from time_use_categories import TIME_ALLOCATION_CATEGORIES
 
 
 class LabourRegisterError(RegisterError):
@@ -165,7 +166,7 @@ class LabourRegister(DurableEventRegister):
                 if not isinstance(item,dict):
                     raise LabourRegisterError("time interval must be an object")
                 category = required_text(item.get("category"),"category")
-                if category not in {"rest","personal","paid","unpaid_care","training","civic","leisure","unallocated"}:
+                if category not in TIME_ALLOCATION_CATEGORIES:
                     raise LabourRegisterError("unknown time-allocation category")
                 start = finite_decimal(item.get("start_hour"),"start_hour",minimum=Decimal("0"))
                 end = finite_decimal(item.get("end_hour"),"end_hour",minimum=Decimal("0"))

@@ -16,7 +16,7 @@ DEMAND = {
     "consent_ref": "consent:1", "category": "equipment", "jurisdiction": "KZ",
     "status": "open", "requirements": ["delivery"], "quantity": 1,
     "budget": {"amount_minor": 100000, "currency": "KZT", "scale": 2},
-    "expires_at": "2026-12-01T00:00:00Z",
+    "expires_at": "2099-12-01T00:00:00Z",
 }
 OFFER = {
     "schema_id": "synergy.economic-router.offer", "schema_version": 1,
@@ -24,7 +24,7 @@ OFFER = {
     "category": "equipment", "jurisdiction": "KZ", "status": "active",
     "seller_verification": "verified", "capabilities": ["delivery"],
     "capacity": 1, "price": {"amount_minor": 90000, "currency": "KZT", "scale": 2},
-    "expires_at": "2026-12-01T00:00:00Z",
+    "expires_at": "2099-12-01T00:00:00Z",
 }
 
 

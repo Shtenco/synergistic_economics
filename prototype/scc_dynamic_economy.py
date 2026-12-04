@@ -1021,6 +1021,7 @@ def coordination_sensitivity(runs: int = 20, shock: str = "compound",
         "final_fulfilment_rate", "mean_essential_fulfilment",
         "mean_weighted_fulfilment", "fixed_price_final_consumption_index",
         "fixed_price_gross_output_index", "total_coordination_hours",
+        "ending_pending_coordination_hours",
     )
     result = {}
     for policy in POLICIES:
@@ -1074,6 +1075,7 @@ def coordination_curve(runs: int = 20, shock: str = "compound",
         "final_fulfilment_rate", "mean_essential_fulfilment",
         "mean_weighted_fulfilment", "fixed_price_final_consumption_index",
         "fixed_price_gross_output_index", "total_coordination_hours",
+        "ending_pending_coordination_hours",
     )
     result = {}
     for policy in POLICIES:
@@ -1119,6 +1121,7 @@ def coordination_frontier(runs: int = 20, shock: str = "compound",
         "final_fulfilment_rate", "mean_essential_fulfilment",
         "mean_weighted_fulfilment", "fixed_price_final_consumption_index",
         "fixed_price_gross_output_index", "total_coordination_hours",
+        "ending_pending_coordination_hours",
     )
     observations = {}
     for level in levels:
