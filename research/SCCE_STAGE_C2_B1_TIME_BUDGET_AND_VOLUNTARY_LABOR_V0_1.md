@@ -26,15 +26,23 @@ A separate time budget is required for each person and period. A household with 
 
 ## 3. Time-budget state
 
-For person `i` during period `t`:
+For person `i` during period `t`, define protected time commitments:
 
-`T_endowment = T_care + T_rest_floor + T_learning + T_self_production + T_other_committed + T_voluntary_offer + T_uncommitted`
+`T_protected = T_unpaid_care_commitment + T_rest_floor + T_learning + T_self_production + T_other_committed`
 
-All terms are integer minutes and non-negative. The implementation enforces:
+The declared voluntary offer is a capacity ceiling, not an actual time-use category:
 
-`T_care + T_rest_floor + T_learning + T_self_production + T_other_committed + T_voluntary_offer <= T_endowment`
+`T_protected + T_voluntary_offer <= T_endowment`
 
-`T_uncommitted` is the residual. A voluntary offer is a maximum amount the person is willing to make available; it is not an obligation and is not a record of completed work.
+After accepted assignments are known:
+
+`T_uncommitted = T_endowment - T_protected - T_accepted_work`
+
+`T_unassigned_offer = T_voluntary_offer - T_accepted_work`
+
+`T_unoffered = T_endowment - T_protected - T_voluntary_offer`
+
+All quantities are integer minutes and non-negative. The validator ensures accepted work never exceeds the active offer ceiling. Unaccepted offered time remains uncommitted; merely offering time does not consume it, create an employment obligation or prove completed work.
 
 `rest_floor_minutes` is an experiment parameter reserved by the model. It must not be presented as a medical recommendation, statutory working-time rule or universal minimum. Legal limits and safety requirements belong in a separately declared jurisdictional constraint set.
 
@@ -73,7 +81,7 @@ C2-A2's `care` quantity is a physical service-claim unit in the household servic
 
 ### 6.2 Unpaid care must not disappear
 
-Mandatory care time is represented separately from paid work. It is not automatically counted as voluntary labour supply. A future model may allow substitution by external care providers, but it must model the recipient's needs, service quality, provider skills, household cost and the provider's own time constraints.
+The time budget's unpaid-care commitment is a declared time allocation, not a direct conversion of care-service claim units and not a complete measure of care need. Unmet care needs remain in the C2-A2 service-claim queue. The model must not assume that a need automatically consumes caregiver hours: a future model must distinguish care need, unpaid care actually provided, formal care delivered, and unmet care. Substitution by external providers requires explicit service technology, quality, provider skills, household cost and the provider's own time constraints.
 
 ### 6.3 Time is not money or contribution score
 
