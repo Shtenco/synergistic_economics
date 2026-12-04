@@ -54,6 +54,19 @@ Market has the highest current food fulfilment in this configuration, but its cu
 
 Cellular has a materially higher coordination-hours total. The gross-output index does not subtract coordination time, so it is not a net productivity measure. The model must account for coordination as an explicit labour input before comparing net output per total hour.
 
+### 2.1. Household allocation-rule comparison
+
+The same 100-seed C2-A2 artifact also compares proportional, priority-weighted and floor-priority allocation. The table reports the cumulative lower-decile essential fulfilment and cumulative essential Gini.
+
+| Economic regime | Proportional: lower decile / Gini | Priority-weighted: lower decile / Gini | Floor-priority: lower decile / Gini |
+|---|---:|---:|---:|
+| Cellular | 0.2914 / 0.2007 | 0.1864 / 0.2799 | 0.2903 / 0.2018 |
+| Central | 0.1343 / 0.3250 | 0.1328 / 0.3283 | 0.1337 / 0.3261 |
+| Cooperative | 0.3075 / 0.2072 | 0.2722 / 0.2349 | 0.3045 / 0.2102 |
+| Market | 0.0397 / 0.4186 | 0.0453 / 0.4180 | 0.0410 / 0.4183 |
+
+In this parameterization, priority-weighted allocation reduces the lower-decile result and increases inequality in Cellular and Cooperative, even though aggregate outcomes remain close to the proportional rule. Priority weights therefore do not act as an equity guarantee. Need urgency, minimum guarantees and distributional fairness must be modelled as distinct policy objectives.
+
 ## 3. Paired bootstrap reanalysis against Market
 
 The artifact includes per-seed paired records. To avoid relying only on the experiment script's normal-approximation intervals, the raw 100-seed differences were reanalysed with a paired percentile bootstrap: 20,000 resamples, resampling seed 20261204. Each comparison matches the same seed and household-allocation rule. Intervals below are 95% bootstrap intervals.
