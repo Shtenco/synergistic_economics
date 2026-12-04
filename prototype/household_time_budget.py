@@ -77,7 +77,8 @@ class HouseholdTimeBudget:
         )
 
     @property
-    def uncommitted_minutes(self) -> int:
+    def unoffered_minutes(self) -> int:
+        """Time not protected and not included in any voluntary offer."""
         return (
             self.time_endowment_minutes - self.protected_minutes
             - self.voluntary_work_offer_minutes
@@ -252,6 +253,17 @@ def validate_labor_assignments(
         "unassigned_offer_minutes_by_person": {
             person_id: offered_by_person.get(person_id, 0) - by_person.get(person_id, 0)
             for person_id in sorted(budget_by_person)
+        },
+        "unoffered_capacity_minutes_by_person": {
+            person_id: budget.unoffered_minutes
+            for person_id, budget in sorted(budget_by_person.items())
+        },
+        "uncommitted_minutes_by_person": {
+            person_id: (
+                budget.time_endowment_minutes - budget.protected_minutes
+                - by_person.get(person_id, 0)
+            )
+            for person_id, budget in sorted(budget_by_person.items())
         },
     }
 
