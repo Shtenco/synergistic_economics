@@ -8,6 +8,7 @@ from household_time_budget import (
     VoluntaryLaborOffer,
     validate_labor_assignments,
     validate_time_budgets,
+    summarize_time_allocation_state,
 )
 
 
@@ -105,6 +106,44 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         next_period = VoluntaryLaborOffer("offer-next", self.budget.person_id, 2, "food-processing", 100)
         with self.assertRaises(HouseholdTimeBudgetError):
             validate_labor_assignments([self.budget], [next_period], [self.task], [])
+
+    def test_labour_register_time_allocation_projects_to_exact_minutes(self):
+        state = {
+            "person_ref": "person-001", "period": "2026-W49", "period_hours": "168",
+            "intervals": [
+                {"start_hour": "0", "end_hour": "56", "category": "rest"},
+                {"start_hour": "56", "end_hour": "64", "category": "paid"},
+                {"start_hour": "64", "end_hour": "70", "category": "unpaid_care"},
+                {"start_hour": "70", "end_hour": "72", "category": "training"},
+                {"start_hour": "72", "end_hour": "75", "category": "self_production"},
+                {"start_hour": "75", "end_hour": "76", "category": "coordination"},
+                {"start_hour": "76", "end_hour": "77", "category": "travel"},
+                {"start_hour": "77", "end_hour": "168", "category": "leisure"},
+            ],
+        }
+        result = summarize_time_allocation_state(state)
+        self.assertEqual(result["period_minutes"], 10080)
+        self.assertEqual(result["allocated_minutes"], 10080)
+        self.assertEqual(result["uncovered_minutes"], 0)
+        self.assertEqual(result["by_category_minutes"]["paid"], 480)
+        self.assertEqual(result["by_category_minutes"]["unpaid_care"], 360)
+        self.assertEqual(result["by_category_minutes"]["self_production"], 180)
+
+    def test_time_allocation_projection_rejects_overlap_unknown_category_and_subminute(self):
+        base = {"person_ref": "p", "period": "P1", "period_hours": "24", "intervals": []}
+        with self.assertRaises(HouseholdTimeBudgetError):
+            summarize_time_allocation_state(base | {"intervals": [
+                {"start_hour": "0", "end_hour": "8", "category": "rest"},
+                {"start_hour": "7", "end_hour": "9", "category": "paid"},
+            ]})
+        with self.assertRaises(HouseholdTimeBudgetError):
+            summarize_time_allocation_state(base | {"intervals": [
+                {"start_hour": "0", "end_hour": "8", "category": "work"},
+            ]})
+        with self.assertRaises(HouseholdTimeBudgetError):
+            summarize_time_allocation_state(base | {"intervals": [
+                {"start_hour": "0", "end_hour": "0.001", "category": "paid"},
+            ]})
 
     def test_zero_time_endowment_and_malformed_status_are_rejected(self):
         with self.assertRaises(HouseholdTimeBudgetError):

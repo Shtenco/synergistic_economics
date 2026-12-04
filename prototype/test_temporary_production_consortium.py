@@ -182,14 +182,13 @@ class TemporaryProductionConsortiumTests(unittest.TestCase):
         node_ids.add("finish")
         self.assertEqual(assignment.node_ids, frozenset({"cut"}))
 
-    def test_malformed_assignment_record_rejected(self):
+    def test_malformed_assignment_record_rejected_by_constructor(self):
         o, a, p, g, x = fixtures()
-        invalid = TemporaryProductionConsortium(
-            x.plan_id, x.agreement_id, x.agreement_ref, x.production_order_id, x.graph_id, x.graph_revision,
-            x.effective_from, x.effective_to, (object(), x.assignments[1]), x.evidence_refs,
-        )
-        with self.assertRaises(CooperativeMarketError):
-            validate(plan=invalid)
+        with self.assertRaisesRegex(CooperativeMarketError, "at least two valid assignments"):
+            TemporaryProductionConsortium(
+                x.plan_id, x.agreement_id, x.agreement_ref, x.production_order_id, x.graph_id, x.graph_revision,
+                x.effective_from, x.effective_to, (object(), x.assignments[1]), x.evidence_refs,
+            )
 
     def test_node_executor_must_match_assignment(self):
         o, a, p, g, x = fixtures()

@@ -11,6 +11,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
+from decimal import Decimal, InvalidOperation
+from time_use_categories import TIME_ALLOCATION_CATEGORIES
+
 
 class HouseholdTimeBudgetError(ValueError):
     """Raised when a time-budget or voluntary-labour invariant is broken."""
@@ -249,5 +252,79 @@ def validate_labor_assignments(
         "unassigned_offer_minutes_by_person": {
             person_id: offered_by_person.get(person_id, 0) - by_person.get(person_id, 0)
             for person_id in sorted(budget_by_person)
+        },
+    }
+
+
+def summarize_time_allocation_state(state: Mapping) -> dict:
+    """Project a canonical LabourRegister time-allocation snapshot to minutes.
+
+    This read-only adapter preserves person/period identity and reports observed
+    category totals. It does not infer voluntary offers or future schedules.
+    Sub-minute intervals are rejected because this simulation uses minutes.
+    """
+    if not isinstance(state, Mapping):
+        raise HouseholdTimeBudgetError("time allocation state must be a mapping")
+    person_ref, period = state.get("person_ref"), state.get("period")
+    if not isinstance(person_ref, str) or not person_ref.strip():
+        raise HouseholdTimeBudgetError("time allocation person_ref is required")
+    if not isinstance(period, str) or not period.strip():
+        raise HouseholdTimeBudgetError("time allocation period is required")
+
+    def decimal_value(value, field):
+        try:
+            result = Decimal(str(value))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise HouseholdTimeBudgetError(f"{field} must be a decimal value") from exc
+        if not result.is_finite():
+            raise HouseholdTimeBudgetError(f"{field} must be finite")
+        return result
+
+    def whole_minutes(hours, field):
+        minutes = hours * Decimal(60)
+        integral = minutes.to_integral_value()
+        if minutes != integral:
+            raise HouseholdTimeBudgetError(f"{field} is below one-minute resolution")
+        return int(integral)
+
+    period_hours = decimal_value(state.get("period_hours"), "period_hours")
+    if period_hours <= 0:
+        raise HouseholdTimeBudgetError("period_hours must be positive")
+    period_minutes = whole_minutes(period_hours, "period_hours")
+    intervals = state.get("intervals")
+    if not isinstance(intervals, (list, tuple)) or not intervals:
+        raise HouseholdTimeBudgetError("time allocation requires interval records")
+
+    normalized = []
+    by_category = {category: 0 for category in TIME_ALLOCATION_CATEGORIES}
+    for index, item in enumerate(intervals):
+        if not isinstance(item, Mapping):
+            raise HouseholdTimeBudgetError("time interval must be a mapping")
+        category = item.get("category")
+        if not isinstance(category, str) or category not in TIME_ALLOCATION_CATEGORIES:
+            raise HouseholdTimeBudgetError("unknown time-allocation category")
+        start = decimal_value(item.get("start_hour"), f"interval[{index}].start_hour")
+        end = decimal_value(item.get("end_hour"), f"interval[{index}].end_hour")
+        if start < 0 or end <= start or end > period_hours:
+            raise HouseholdTimeBudgetError("time interval outside period bounds")
+        duration = whole_minutes(end - start, f"interval[{index}] duration")
+        normalized.append((start, end, category, duration))
+    normalized.sort(key=lambda item: (item[0], item[1], item[2]))
+    for index in range(1, len(normalized)):
+        if normalized[index][0] < normalized[index - 1][1]:
+            raise HouseholdTimeBudgetError("overlapping time intervals are not permitted")
+    for _, _, category, duration in normalized:
+        by_category[category] += duration
+    allocated = sum(by_category.values())
+    if allocated > period_minutes:
+        raise HouseholdTimeBudgetError("time allocations exceed period duration")
+    return {
+        "person_ref": person_ref,
+        "period": period,
+        "period_minutes": period_minutes,
+        "allocated_minutes": allocated,
+        "uncovered_minutes": period_minutes - allocated,
+        "by_category_minutes": {
+            category: minutes for category, minutes in sorted(by_category.items()) if minutes
         },
     }

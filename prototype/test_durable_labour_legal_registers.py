@@ -96,7 +96,26 @@ class DurableLabourRegisterTests(unittest.TestCase):
             self.append("T1","time.allocation.recorded",aggregate="time:P1:2026-W46",payload={
                 "person_ref":"P1","period":"2026-W46","period_hours":"168",
                 "intervals":[{"start_hour":"0","end_hour":"8","category":"rest"},
-                             {"start_hour":"7","end_hour":"9","category":"work"}]})
+                             {"start_hour":"7","end_hour":"9","category":"paid"}]})
+
+    def test_time_allocation_accepts_canonical_categories_and_reconciles(self):
+        self.append("T2","time.allocation.recorded",aggregate="time:P1:2026-W46",payload={
+            "person_ref":"P1","period":"2026-W46","period_hours":"168",
+            "intervals":[
+                {"start_hour":"0","end_hour":"8","category":"rest"},
+                {"start_hour":"8","end_hour":"12","category":"paid"},
+                {"start_hour":"12","end_hour":"14","category":"unpaid_care"},
+                {"start_hour":"14","end_hour":"16","category":"self_production"},
+                {"start_hour":"16","end_hour":"17","category":"coordination"},
+                {"start_hour":"17","end_hour":"18","category":"travel"},
+                {"start_hour":"18","end_hour":"19","category":"training"},
+                {"start_hour":"19","end_hour":"168","category":"leisure"},
+            ]})
+        state,version=self.store.state("time:P1:2026-W46",principal_id="auditor")
+        self.assertEqual(version,1)
+        self.assertEqual(state["allocated_hours"],"168")
+        categories={item["category"] for item in state["intervals"]}
+        self.assertTrue({"paid","unpaid_care","self_production","coordination","travel"} <= categories)
 
     def test_idempotency_changed_content_rejected(self):
         payload={"person_ref":"P1","activity_id":"x","period":"P1","classification":"paid",

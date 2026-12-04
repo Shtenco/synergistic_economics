@@ -16,7 +16,7 @@ This stage operationalises the principles already specified in:
 - `research/VOLUME_XIII_LABOR_CONTRIBUTION_INCOME_AND_DISTRIBUTION.md`, especially sections 20–22 and 40–43;
 - `research/VOLUME_VI_BENCHMARK_ECONOMIES_AND_EXPERIMENTAL_PROTOCOLS.md`, especially sections 29–30, 36–42.
 
-**Boundary with the durable labour register:** the active research branch already contains `prototype/labour_register.py`, which is the durable event source for engagement offers, consent, accepted/scheduled/delivered hours, capability assessments and declared time-allocation intervals. This C2-B1 module is a model-side, in-memory validation contract for synthetic experiments; it is not a second durable register and must not replace or silently fork the canonical labour event history. A later adapter must project verified register snapshots into these simulation primitives and reconcile them before the model consumes them.
+**Boundary with the durable labour register:** the active research branch already contains `prototype/labour_register.py`, which is the durable event source for engagement offers, consent, accepted/scheduled/delivered hours, capability assessments and declared time-allocation intervals. This C2-B1 module is a model-side, in-memory validation contract for synthetic experiments; it is not a second durable register and must not replace or silently fork the canonical labour event history. A read-only adapter now projects the register's normalized time-allocation snapshot into integer-minute category totals; it rejects overlaps, unknown categories and intervals below the simulation's one-minute resolution. A separate engagement adapter is still required to join consented offers and accepted/scheduled/delivered hours with these time-use totals.
 
 ## 2. Unit of account and period
 
@@ -63,7 +63,7 @@ The validator enforces:
 8. total assignments for a person do not exceed the person's voluntary-work ceiling;
 9. assignment and offer identifiers are unique.
 
-An accepted allocation is not proof of actual attendance or completed work. A later stage must distinguish scheduled/accepted minutes from actual work records, breaks, absence, cancellation, quality and output.
+An accepted allocation is not proof of actual attendance or completed work. A later stage must distinguish scheduled/accepted minutes from actual work records, breaks, absence, cancellation, quality and output. The time-use projection reports observed category totals only; it does not infer those values from engagement status.
 
 ## 6. Critical semantic boundaries
 
