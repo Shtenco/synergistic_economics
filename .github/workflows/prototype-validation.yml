@@ -316,7 +316,7 @@ jobs:
         if: ${{ always() && !cancelled() && steps.checkout_maps_global.outcome == 'success' }}
         working-directory: external/synergy_maps-global
         run: |
-          npm install --ignore-scripts
+          npm install --ignore-scripts --legacy-peer-deps
           npm test
           npm run build
           npm run verify:eaeu-boundaries
