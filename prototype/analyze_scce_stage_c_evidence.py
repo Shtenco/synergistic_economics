@@ -93,15 +93,31 @@ def _load_json(path: str | Path) -> dict:
 
 def _row_index(rows: Sequence[Mapping], keys: tuple[str, ...]) -> dict[tuple, Mapping]:
     result = {}
-    for row in rows:
+    for position, row in enumerate(rows):
+        if not isinstance(row, Mapping):
+            raise EvidenceAnalysisError(f"paired row {position} must be an object")
         try:
             key = tuple(row[name] for name in keys)
         except KeyError as exc:
             raise EvidenceAnalysisError(f"paired row is missing {exc.args[0]}") from exc
+        try:
+            hash(key)
+        except TypeError as exc:
+            raise EvidenceAnalysisError("paired evidence keys must be scalar and hashable") from exc
         if key in result:
             raise EvidenceAnalysisError(f"duplicate paired evidence key: {key}")
         result[key] = row
     return result
+
+
+def _metric_value(row: Mapping, metric: str) -> float:
+    try:
+        value = float(row[metric])
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise EvidenceAnalysisError(f"missing or invalid metric: {metric}") from exc
+    if not math.isfinite(value):
+        raise EvidenceAnalysisError(f"metric must be finite: {metric}")
+    return value
 
 
 def analyze_c2(
@@ -114,38 +130,42 @@ def analyze_c2(
     if not isinstance(rows, list) or not rows:
         raise EvidenceAnalysisError("C2 evidence must contain paired_runs")
     index = _row_index(rows, ("economic_policy", "household_policy", "seed"))
-    regimes = sorted({row["economic_policy"] for row in rows})
-    household_rules = sorted({row["household_policy"] for row in rows})
+    regimes = sorted({row.get("economic_policy") for row in rows if isinstance(row, Mapping)})
+    household_rules = sorted({row.get("household_policy") for row in rows if isinstance(row, Mapping)})
     if "market" not in regimes:
         raise EvidenceAnalysisError("C2 evidence requires the Market reference regime")
     output = {}
     counter = 0
     for household_rule in household_rules:
         output[household_rule] = {}
+        market_seeds = {
+            key[2] for key in index
+            if key[0] == "market" and key[1] == household_rule
+        }
+        if len(market_seeds) < 2:
+            raise EvidenceAnalysisError(f"insufficient Market seeds for {household_rule}")
         for regime in regimes:
             if regime == "market":
                 continue
-            matched = sorted(
+            regime_seeds = {
                 key[2] for key in index
                 if key[0] == regime and key[1] == household_rule
-                and ("market", household_rule, key[2]) in index
-            )
-            if len(matched) < 2:
+            }
+            if regime_seeds != market_seeds:
+                missing = sorted(market_seeds - regime_seeds)
+                extra = sorted(regime_seeds - market_seeds)
                 raise EvidenceAnalysisError(
-                    f"insufficient matched seeds for {regime}/{household_rule}"
+                    f"unmatched C2 seed set for {regime}/{household_rule}; "
+                    f"missing={missing}, extra={extra}"
                 )
+            matched = sorted(market_seeds)
             metrics = {}
             for metric in C2_METRICS:
-                try:
-                    differences = [
-                        float(index[(regime, household_rule, s)][metric])
-                        - float(index[("market", household_rule, s)][metric])
-                        for s in matched
-                    ]
-                except KeyError as exc:
-                    raise EvidenceAnalysisError(
-                        f"missing C2 metric or paired row: {exc.args[0]}"
-                    ) from exc
+                differences = [
+                    _metric_value(index[(regime, household_rule, s)], metric)
+                    - _metric_value(index[("market", household_rule, s)], metric)
+                    for s in matched
+                ]
                 metrics[metric] = paired_bootstrap_summary(
                     differences, resamples=resamples, seed=seed + counter
                 )
@@ -169,36 +189,56 @@ def analyze_c1_floors(
     seed: int = 20261204,
     matched_seeds: Sequence[int] = tuple(range(1, 21)),
 ) -> dict:
-    if set(floor_data) != set(FLOOR_FILES):
+    if not isinstance(floor_data, Mapping) or set(floor_data) != set(FLOOR_FILES):
         raise EvidenceAnalysisError("C1 evidence must include floor fractions 0.25, 0.50 and 0.75")
     expected = tuple(matched_seeds)
-    if len(expected) < 2 or len(set(expected)) != len(expected):
-        raise EvidenceAnalysisError("matched seed list must contain at least two unique seeds")
+    if (
+        len(expected) < 2
+        or any(type(value) is not int or value < 1 for value in expected)
+        or len(set(expected)) != len(expected)
+    ):
+        raise EvidenceAnalysisError("matched seeds must be at least two unique positive integers")
     output = {}
     counter = 0
+    expected_regimes = None
     for floor in FLOOR_FILES:
         data = floor_data[floor]
-        if abs(float(data.get("essential_floor_fraction", -1)) - floor) > 1e-12:
+        if not isinstance(data, Mapping) or not isinstance(data.get("paired_runs"), list):
+            raise EvidenceAnalysisError(f"C1 floor {floor} has no paired_runs array")
+        try:
+            observed_floor = float(data.get("essential_floor_fraction", -1))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise EvidenceAnalysisError(f"invalid floor metadata for {floor}") from exc
+        if not math.isfinite(observed_floor) or abs(observed_floor - floor) > 1e-12:
             raise EvidenceAnalysisError(f"floor metadata does not match {floor}")
         index = _row_index(
             data["paired_runs"],
             ("economic_policy", "household_policy", "seed"),
         )
         output[str(floor)] = {}
-        regimes = sorted({row["economic_policy"] for row in data["paired_runs"]})
+        regimes = sorted({row.get("economic_policy") for row in data["paired_runs"] if isinstance(row, Mapping)})
+        if expected_regimes is None:
+            expected_regimes = set(regimes)
+        elif set(regimes) != expected_regimes:
+            raise EvidenceAnalysisError("C1 floor artifacts contain different economic regimes")
         for regime in regimes:
             output[str(floor)][regime] = {}
-            for metric in C1_METRICS:
-                try:
-                    differences = [
-                        float(index[(regime, "floor_priority", s)][metric])
-                        - float(index[(regime, "proportional", s)][metric])
-                        for s in expected
-                    ]
-                except KeyError as exc:
+            for policy in ("proportional", "floor_priority"):
+                policy_seeds = {
+                    key[2] for key in index
+                    if key[0] == regime and key[1] == policy
+                }
+                if policy_seeds != set(expected):
                     raise EvidenceAnalysisError(
-                        f"missing matched C1 row or metric for floor {floor}: {exc.args[0]}"
-                    ) from exc
+                        f"C1 {policy} seed set does not match expected seeds for "
+                        f"floor {floor}, regime {regime}"
+                    )
+            for metric in C1_METRICS:
+                differences = [
+                    _metric_value(index[(regime, "floor_priority", s)], metric)
+                    - _metric_value(index[(regime, "proportional", s)], metric)
+                    for s in expected
+                ]
                 output[str(floor)][regime][metric] = paired_bootstrap_summary(
                     differences, resamples=resamples, seed=seed + counter
                 )
