@@ -64,7 +64,9 @@ For the proportional household rule:
 | Central | -0.0224 [-0.0256, -0.0194] | +0.0934 [+0.0767, +0.1089] | -0.0569 [-0.0619, -0.0519] | +0.0946 [+0.0916, +0.0976] | -0.0936 [-0.0996, -0.0874] |
 | Cooperative | +0.0372 [+0.0361, +0.0383] | +0.5227 [+0.5182, +0.5271] | -0.1517 [-0.1542, -0.1491] | +0.2678 [+0.2653, +0.2703] | -0.2114 [-0.2138, -0.2089] |
 
-The cooperative-versus-market differences in fixed-price indices are +32.77 [+30.94, +34.62] for final consumption and +24.40 [+22.13, +26.67] for gross output. The additional coordination requirement is +12.42 [+12.35, +12.50] hours. These indices remain gross and do not deduct labour opportunity cost.
+The cooperative-versus-market differences in fixed-price indices are +32.77 [+30.94, +34.62] for final consumption and +24.40 [+22.13, +26.67] for gross output. The additional coordination requirement is +12.42 [+12.35, +12.50] hours.
+
+Important code-path clarification: the Stage-B engine does charge coordination labour against productive capacity. Input-allocation coordination hours are subtracted from the current period's labour budget before the post-message production cap is applied. Final-goods coordination hours are carried in `pending_coordination_hours` and subtracted from the following period's labour budget. Therefore the gross output results already reflect most coordination opportunity cost through reduced productive capacity; it would be incorrect to claim that all coordination hours are simply omitted from production. There is, however, a finite-horizon boundary: final-period coordination hours are included in total coordination hours but remain pending beyond the 24-period output horizon. The reported indices are still gross physical-production/consumption indices, not net value added or output per total person-hour. A future frontier report should expose both coordination hours charged within the horizon and terminal pending coordination hours.
 
 The sign of the Gini difference is interpreted as a change in inequality: negative means lower inequality than Market. Bootstrap intervals quantify seed-to-seed uncertainty within this simulation design; they do not quantify model misspecification or external validity.
 
@@ -109,5 +111,5 @@ A required next diagnostic is the fraction of cell × product × period observat
 - The experiment does not establish causal effects in real economies.
 - Confidence intervals describe seed variation conditional on the chosen model and parameterization.
 - The 20-seed floor sensitivity is exploratory.
-- Gross output and final-consumption indices do not deduct coordination labour.
+- The Stage-B engine reduces productive capacity for coordination hours, but the reported indices are not net value added or output per total person-hour; terminal pending coordination hours extend beyond the finite simulation horizon.
 - The current C2-B1 module validates time budgets and voluntary assignments but is not yet connected to production output, wages, ownership, or endogenous labour-supply behaviour.
