@@ -17,7 +17,7 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         self.budget = HouseholdTimeBudget(
             person_id="person-001", household_id="cell-1:hh-001", period=1,
             time_endowment_minutes=10080,
-            mandatory_care_minutes=600,
+            unpaid_care_commitment_minutes=600,
             rest_floor_minutes=3360,
             learning_minutes=240,
             self_production_minutes=480,
@@ -55,7 +55,7 @@ class HouseholdTimeBudgetTests(unittest.TestCase):
         with self.assertRaises(HouseholdTimeBudgetError):
             HouseholdTimeBudget(
                 person_id="p", household_id="hh", period=1,
-                time_endowment_minutes=100, mandatory_care_minutes=30,
+                time_endowment_minutes=100, unpaid_care_commitment_minutes=30,
                 rest_floor_minutes=40, voluntary_work_offer_minutes=31,
             )
 

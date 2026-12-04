@@ -45,7 +45,7 @@ class HouseholdTimeBudget:
     household_id: str
     period: int
     time_endowment_minutes: int
-    mandatory_care_minutes: int = 0
+    unpaid_care_commitment_minutes: int = 0
     rest_floor_minutes: int = 0
     learning_minutes: int = 0
     self_production_minutes: int = 0
@@ -58,7 +58,7 @@ class HouseholdTimeBudget:
         _minutes(self.period, "period", allow_zero=False)
         _minutes(self.time_endowment_minutes, "time_endowment_minutes", allow_zero=False)
         for field in (
-            "mandatory_care_minutes", "rest_floor_minutes", "learning_minutes",
+            "unpaid_care_commitment_minutes", "rest_floor_minutes", "learning_minutes",
             "self_production_minutes", "other_committed_minutes",
             "voluntary_work_offer_minutes",
         ):
@@ -71,7 +71,7 @@ class HouseholdTimeBudget:
     @property
     def protected_minutes(self) -> int:
         return (
-            self.mandatory_care_minutes + self.rest_floor_minutes
+            self.unpaid_care_commitment_minutes + self.rest_floor_minutes
             + self.learning_minutes + self.self_production_minutes
             + self.other_committed_minutes
         )
