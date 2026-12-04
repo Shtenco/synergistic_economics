@@ -105,7 +105,24 @@ A required next diagnostic is the fraction of cell × product × period observat
 4. Add the floor-activation diagnostics above, then run a larger paired sweep over supply scarcity, priority dispersion and floor fractions.
 5. Use held-out seed blocks and multi-topology scenarios before drawing any comparative conclusions.
 
-## 6. Scope and limitations
+## 6. Reproducing the paired bootstrap
+
+The standard-library analysis utility is `prototype/analyze_scce_stage_c_evidence.py`. It reads the four JSON files from the CI artifact and recomputes the seed-paired percentile bootstrap intervals:
+
+```bash
+python prototype/analyze_scce_stage_c_evidence.py \
+  --c2-json stage-c2-a2-endogenous-households.json \
+  --floor-25-json stage-c1-floor-25.json \
+  --floor-50-json stage-c1-floor-50.json \
+  --floor-75-json stage-c1-floor-75.json \
+  --resamples 20000 \
+  --seed 20261204 \
+  --output stage-c-bootstrap-summary.json
+```
+
+The utility validates matching seed keys and fails closed when a comparison arm is missing. It does not rerun the economic simulations; it only analyses the archived paired outputs.
+
+## 7. Scope and limitations
 
 - All households, shocks, production indices and economic regimes are synthetic.
 - The experiment does not establish causal effects in real economies.
