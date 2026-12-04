@@ -70,7 +70,33 @@ Important code-path clarification: the Stage-B engine does charge coordination l
 
 The sign of the Gini difference is interpreted as a change in inequality: negative means lower inequality than Market. Bootstrap intervals quantify seed-to-seed uncertainty within this simulation design; they do not quantify model misspecification or external validity.
 
-## 4. Stage-C1 floor-priority sensitivity
+## 4. Stage-B coordination-labour response frontier
+
+A separate Stage-B experiment ran 20 paired seeds over 24 periods under the compound shock and two-hop cellular reach. The packet overhead parameter was swept over `0.0, 0.0025, 0.005, 0.01, 0.02, 0.05` hours per message. Additional-record labour remained fixed at 0.002 hours per record. The zero-message-hour reference therefore still has nonzero coordination labour where additional records are processed.
+
+Selected means:
+
+| Regime | Message hours | Coordination hours | Fulfilment | Fixed-price final consumption | Fixed-price gross output |
+|---|---:|---:|---:|---:|---:|
+| Cellular | 0.01 | 107.65 | 0.46050 | 754.15 | 829.56 |
+| Cellular | 0.02 | 214.84 | 0.45621 | 746.97 | 820.24 |
+| Cellular | 0.05 | 527.38 | 0.38058 | 617.44 | 665.94 |
+| Central | 0.01 | 17.93 | 0.46073 | 744.71 | 823.35 |
+| Central | 0.05 | 89.65 | 0.46073 | 744.71 | 823.35 |
+| Cooperative | 0.01 | 28.59 | 0.51128 | 824.82 | 911.40 |
+| Cooperative | 0.05 | 143.00 | 0.51125 | 824.78 | 911.35 |
+| Market | 0.01 | 16.16 | 0.47483 | 761.08 | 850.75 |
+| Market | 0.05 | 80.82 | 0.47483 | 761.08 | 850.75 |
+
+For Cellular, the paired difference at 0.02 versus the zero-message-hour reference is -9.32 gross-output index points (95% normal-approximation interval [-13.16, -5.48]) and -0.00428 fulfilment ([-0.00613, -0.00244]). At 0.05, the corresponding differences are -163.62 output points ([-168.20, -159.05]) and -0.07992 fulfilment ([-0.08217, -0.07766]).
+
+At 0.05, Cooperative's paired gross-output change is only -0.052 points ([-0.129, +0.025]) and its fulfilment change is -0.000024 ([-0.000062, +0.000014]); both intervals include zero. Central and Market show no output or fulfilment change across the tested message-hour levels in this run, despite the measured coordination-hour increase.
+
+Interpretation: coordination time is charged against productive labour capacity, but its output effect is conditional on whether labour capacity is binding. The same additional hours can have a large effect in one institutional configuration and almost no measured output effect in another. This is a model response, not proof that any real institution has zero coordination opportunity cost.
+
+The frontier originally reported total coordination hours but did not expose the terminal pending coordination hours that are carried into the next period. A follow-up code change adds `ending_pending_coordination_hours` to the sensitivity, curve and frontier outputs. Its full CI confirmation and refreshed frontier evidence are pending.
+
+## 5. Stage-C1 floor-priority sensitivity
 
 The floor-priority allocator first attempts to serve a proportional floor share of each household's essential claim. If total available supply is below the sum of floor claims, the floor itself is shared proportionally and there is no residual capacity for priority-weighted allocation. If supply exceeds the floor claims, residual supply is allocated by essential priority.
 
@@ -97,7 +123,7 @@ The 0.25 floor worsens the lower-decile result in Cellular and Cooperative under
 
 A required next diagnostic is the fraction of cell × product × period observations in which (a) supply is below aggregate floor claims, (b) the floor is fully met with residual capacity, and (c) the floor claims exceed individual household supply. The current aggregate report does not expose this activation rate.
 
-## 5. Interpretation and next experiments
+## 6. Interpretation and next experiments
 
 1. Add explicit coordination time to the labour ledger and compute gross output, total labour hours, and net output under a transparent opportunity-cost convention. Do not subtract hours from output indices without a documented conversion.
 2. Extend C2-B1 into C2-B2: skill- and task-specific matching, location/travel constraints, scheduling windows, task capacity and productivity. A voluntary offer is a ceiling, not proof of accepted or completed work.
@@ -105,7 +131,7 @@ A required next diagnostic is the fraction of cell × product × period observat
 4. Add the floor-activation diagnostics above, then run a larger paired sweep over supply scarcity, priority dispersion and floor fractions.
 5. Use held-out seed blocks and multi-topology scenarios before drawing any comparative conclusions.
 
-## 6. Reproducing the paired bootstrap
+## 7. Reproducing the paired bootstrap
 
 The standard-library analysis utility is `prototype/analyze_scce_stage_c_evidence.py`. It reads the four JSON files from the CI artifact and recomputes the seed-paired percentile bootstrap intervals:
 
@@ -122,7 +148,7 @@ python prototype/analyze_scce_stage_c_evidence.py \
 
 The utility validates matching seed keys and fails closed when a comparison arm is missing. It does not rerun the economic simulations; it only analyses the archived paired outputs.
 
-## 7. Scope and limitations
+## 8. Scope and limitations
 
 - All households, shocks, production indices and economic regimes are synthetic.
 - The experiment does not establish causal effects in real economies.
