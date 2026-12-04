@@ -41,7 +41,10 @@ def percentile(values: Sequence[float], probability: float) -> float:
         raise EvidenceAnalysisError("percentile requires at least one value")
     if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
         raise EvidenceAnalysisError("probability must be finite and in [0, 1]")
-    ordered = [float(x) for x in values]
+    try:
+        ordered = [float(x) for x in values]
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise EvidenceAnalysisError("percentile values must be numeric") from exc
     if any(not math.isfinite(x) for x in ordered):
         raise EvidenceAnalysisError("percentile values must be finite")
     ordered.sort()
@@ -62,7 +65,12 @@ def paired_bootstrap_summary(
         raise EvidenceAnalysisError("at least two paired differences are required")
     if type(resamples) is not int or resamples < 1:
         raise EvidenceAnalysisError("resamples must be a positive integer")
-    values = [float(x) for x in differences]
+    if type(seed) is not int or seed < 0:
+        raise EvidenceAnalysisError("seed must be a non-negative integer")
+    try:
+        values = [float(x) for x in differences]
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise EvidenceAnalysisError("paired differences must be numeric") from exc
     if any(not math.isfinite(x) for x in values):
         raise EvidenceAnalysisError("paired differences must be finite")
     rng = random.Random(seed)
@@ -100,6 +108,12 @@ def _row_index(rows: Sequence[Mapping], keys: tuple[str, ...]) -> dict[tuple, Ma
             key = tuple(row[name] for name in keys)
         except KeyError as exc:
             raise EvidenceAnalysisError(f"paired row is missing {exc.args[0]}") from exc
+        for name, value in zip(keys, key):
+            if name in {"economic_policy", "household_policy"}:
+                if not isinstance(value, str) or not value.strip():
+                    raise EvidenceAnalysisError(f"paired row {name} must be a non-empty string")
+            if name == "seed" and (type(value) is not int or value < 1):
+                raise EvidenceAnalysisError("paired row seed must be a positive integer")
         try:
             hash(key)
         except TypeError as exc:
@@ -203,8 +217,12 @@ def analyze_c1_floors(
     expected_regimes = None
     for floor in FLOOR_FILES:
         data = floor_data[floor]
-        if not isinstance(data, Mapping) or not isinstance(data.get("paired_runs"), list):
-            raise EvidenceAnalysisError(f"C1 floor {floor} has no paired_runs array")
+        if (
+            not isinstance(data, Mapping)
+            or not isinstance(data.get("paired_runs"), list)
+            or not data["paired_runs"]
+        ):
+            raise EvidenceAnalysisError(f"C1 floor {floor} has no non-empty paired_runs array")
         try:
             observed_floor = float(data.get("essential_floor_fraction", -1))
         except (TypeError, ValueError, OverflowError) as exc:
