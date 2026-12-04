@@ -146,7 +146,7 @@ A required next diagnostic is the fraction of cell × product × period observat
 4. Add the floor-activation diagnostics above, then run a larger paired sweep over supply scarcity, priority dispersion and floor fractions.
 5. Use held-out seed blocks and multi-topology scenarios before drawing any comparative conclusions.
 
-## 7. Reproducing the paired bootstrap
+## 7. Recomputing the paired bootstrap
 
 The standard-library analysis utility is `prototype/analyze_scce_stage_c_evidence.py`. It reads the four JSON files from the CI artifact and recomputes the seed-paired percentile bootstrap intervals:
 
@@ -161,7 +161,7 @@ python prototype/analyze_scce_stage_c_evidence.py \
   --output stage-c-bootstrap-summary.json
 ```
 
-The utility validates matching seed keys and fails closed when a comparison arm is missing. It does not rerun the economic simulations; it only analyses the archived paired outputs.
+The utility validates matching seed keys and fails closed when a comparison arm is missing. It does not rerun the economic simulations; it only analyses the archived paired outputs. The table endpoints above were originally computed with NumPy's `default_rng`; this standalone utility uses Python's standard-library `random.Random`. Both use the same paired percentile-bootstrap method, 20,000 resamples and fixed seeds, but their random streams differ, so the interval endpoints may vary slightly rather than matching bit-for-bit.
 
 ## 8. Scope and limitations
 
