@@ -3,11 +3,13 @@
 ## Evidence provenance
 
 - Repository: `Shtenco/synergistic_economics`
-- Evidence-producing workflow run: [#2432](https://github.com/Shtenco/synergistic_economics/actions/runs/47407748988)
-- Evidence-producing source commit: `1ba555af89a68eaf2d57a55033eaac0b16f978e4`
-- Artifact: `synergy-stage-c-experiment-evidence`, artifact ID `15882140236`
+- Evidence-producing workflow run: [#2433](https://github.com/Shtenco/synergistic_economics/actions/runs/47413597301)
+- Evidence-producing source commit: `488953793f90ea66031f813bd6e2fb5cf495a3a5`
+- Artifact: `synergy-stage-c-experiment-evidence`, artifact ID `15882739492`
 - Unit/prototype test job: 649 tests passed; an additional 9-test validation step passed.
-- Cross-repository job in run #2432: failed only in the global Maps viewer npm dependency-install step. The pinned E2E, Metaverse tests, Maps trust/spatial tests, Maps primary Cesium build, global Maps Python ingestion tests, live Kazakhstan sample and HardNAV accounting regressions all passed. A subsequent workflow run #2433 passed the cross-repository job after the global Maps install was changed to use npm legacy peer resolution; see [run #2433](https://github.com/Shtenco/synergistic_economics/actions/runs/47413597301).
+- Stage-B coordination sensitivity and six-level response frontier passed; Stage-C1 distribution and floor sensitivities passed; Stage-C2-A2 100-seed endogenous household experiment passed.
+- Cross-repository job passed, including pinned E2E, Metaverse tests, Maps trust/spatial tests, primary Cesium build, global Maps Python ingestion tests, live Kazakhstan sample and HardNAV accounting regressions. The npm legacy-peer-resolution adjustment resolved the earlier global Maps Arborist peer-tree failure.
+- The separate HardNAV historical replay job was still running when this report was updated; no completion claim is made for that job.
 
 The JSON files are synthetic simulation outputs, not observed economic data.
 
