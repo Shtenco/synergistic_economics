@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
@@ -38,9 +39,12 @@ class EvidenceAnalysisError(ValueError):
 def percentile(values: Sequence[float], probability: float) -> float:
     if not values:
         raise EvidenceAnalysisError("percentile requires at least one value")
-    if not 0.0 <= probability <= 1.0:
-        raise EvidenceAnalysisError("probability must be in [0, 1]")
-    ordered = sorted(float(x) for x in values)
+    if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+        raise EvidenceAnalysisError("probability must be finite and in [0, 1]")
+    ordered = [float(x) for x in values]
+    if any(not math.isfinite(x) for x in ordered):
+        raise EvidenceAnalysisError("percentile values must be finite")
+    ordered.sort()
     position = (len(ordered) - 1) * probability
     lower = int(position)
     upper = min(lower + 1, len(ordered) - 1)
@@ -59,6 +63,8 @@ def paired_bootstrap_summary(
     if type(resamples) is not int or resamples < 1:
         raise EvidenceAnalysisError("resamples must be a positive integer")
     values = [float(x) for x in differences]
+    if any(not math.isfinite(x) for x in values):
+        raise EvidenceAnalysisError("paired differences must be finite")
     rng = random.Random(seed)
     n = len(values)
     means = [
