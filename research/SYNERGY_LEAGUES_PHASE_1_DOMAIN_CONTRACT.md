@@ -73,7 +73,7 @@ The store's `security_domain` argument is a partition boundary, not authenticati
 ## 6. Explicitly not implemented
 
 - Authentication, identity proofing, authorization/RBAC, and consent registry.
-- Authenticated API, transactional outbox, production audit service, or distributed transaction. The phase-2 SQLite work-order snapshot/event store is implemented, but is not yet a complete production persistence service.
+- Production identity, authorization, cryptographic event signing, transport, audit operations, or distributed transaction. A prototype WSGI boundary and transactionally eligible SQLite outbox are implemented in Phase 3; they do not constitute deployed authentication or a production event service.
 - Real escrow, payment execution, accounting journal postings, refunds, tax, or chargebacks.
 - Dispute resolution, arbitration, sanctions, fraud controls, or service-level enforcement.
 - Marketplace search/ranking, recommendation, messaging, and notifications.
@@ -82,22 +82,25 @@ The store's `security_domain` argument is a partition boundary, not authenticati
 
 These are separate implementation gates, not implied capabilities.
 
-## 7. Next phases
+## 7. Phase roadmap
 
-### Phase 2 — persistence and trust
-Introduce a durable append-only work-order store, authenticated actor context, explicit permission checks, immutable evidence manifests, idempotent commands, audit history, and a transactional outbox. Add concurrency, restart, replay, and crash tests.
+### Phase 2 — durable work-order store (prototype implemented)
+The SQLite store provides tenant-scoped snapshots, optimistic versions, idempotency keys, append-only event history, and integrity checks. Multi-host operation, production backup/restore, and evidence registry integration remain open.
 
-### Phase 3 — service marketplace
+### Phase 3 — API boundary and outbox (prototype implemented)
+The WSGI command boundary requires injected trusted principal and authorization adapters. Work-order events are committed atomically with snapshots and can be exported as unsigned, privacy-minimized envelopes. Production identity, authorization, signer, transport, monitoring, rate limits, and security review remain release gates.
+
+### Phase 4 — service marketplace
 Add catalog/search, quote and contract acceptance, buyer/supplier organizations, team roles, cancellation/refund policy, dispute workflow, and service quality metrics. Keep ranking explainable and prevent paid placement from masquerading as quality.
 
-### Phase 4 — business accelerator
+### Phase 5 — business accelerator
 Add venture/project records, founder and contributor agreements, milestones, IP provenance, business health metrics, and project governance. Separate ownership claims from contribution scores.
 
-### Phase 5 — capital network
+### Phase 6 — capital network
 Only after legal architecture: permissioned project disclosure, investor eligibility/suitability, risk disclosures, authorization and regulated intermediaries. Do not represent an investment listing as a public offer by default.
 
-### Phase 6 — economic/metaverse federation
-Publish versioned, privacy-minimized events and read-only projections. The metaverse may display workspaces and public activity but cannot authoritatively change work-order, ownership, revenue, or settlement state.
+### Phase 7 — economic/metaverse federation
+Publish versioned, privacy-minimized, signed events and read-only projections. The metaverse may display work-order references and public activity but cannot authoritatively change work-order, ownership, revenue, or settlement state.
 
 ## 8. Validation
 
