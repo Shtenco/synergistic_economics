@@ -197,10 +197,18 @@ class LeagueWSGIApplication:
             body = self._read_body(environ, allow_empty=True)
             idempotency_key = self._header(environ, "HTTP_IDEMPOTENCY_KEY")
             expected_version = self._expected_version(environ)
-            current = self._get_order(principal, order_id)
+            current = self._order_at_version(principal, order_id, expected_version)
 
             if command == "apply":
+                if body:
+                    raise LeagueAPIError(400, "body_not_allowed", "apply command does not accept a request body")
                 self._authorize(principal, "work-order:apply", current)
+                replay = self._replay_result(
+                    principal, order_id, expected_version, idempotency_key, "WORK_ORDER_APPLIED",
+                    lambda result: True,
+                )
+                if replay is not None:
+                    return self._order_response(replay, True)
                 if self.profile_resolver is None:
                     raise LeagueAPIError(503, "profile_adapter_unavailable", "profile registry adapter is not configured")
                 profile = self.profile_resolver(principal)
@@ -212,7 +220,18 @@ class LeagueWSGIApplication:
             if command == "assign":
                 self._authorize(principal, "work-order:assign", current)
                 data = _strict_object(body, {"participant_id", "payout_shares"}, {"participant_id"})
-                shares = tuple(PayoutShare(**item) for item in data.get("payout_shares", []))
+                share_data = data.get("payout_shares", [])
+                if not isinstance(share_data, list):
+                    raise LeagueAPIError(400, "invalid_payout_shares", "payout_shares must be an array")
+                shares = tuple(PayoutShare(**item) for item in share_data)
+                expected_shares = shares or (PayoutShare(data["participant_id"], 10_000),)
+                replay = self._replay_result(
+                    principal, order_id, expected_version, idempotency_key, "WORK_ORDER_ASSIGNED",
+                    lambda result: result.assignee_id == data["participant_id"]
+                    and result.payout_shares == expected_shares,
+                )
+                if replay is not None:
+                    return self._order_response(replay, True)
                 updated = current.assign(
                     data["participant_id"], expected_version=expected_version, payout_shares=shares,
                 )
@@ -224,9 +243,17 @@ class LeagueWSGIApplication:
                 refs = data["evidence_refs"]
                 if not isinstance(refs, list) or not refs:
                     raise LeagueAPIError(400, "evidence_required", "evidence_refs must be a non-empty array")
+                replay = self._replay_result(
+                    principal, order_id, expected_version, idempotency_key, "WORK_ORDER_SUBMITTED",
+                    lambda result: result.delivery_evidence_refs == tuple(refs),
+                )
+                if replay is not None:
+                    return self._order_response(replay, True)
                 if self.evidence_validator is None:
                     raise LeagueAPIError(503, "evidence_adapter_unavailable", "evidence registry adapter is not configured")
-                if not all(self.evidence_validator(principal, ref) is True for ref in refs):
+                if any(not isinstance(ref, str) for ref in refs) or not all(
+                    self.evidence_validator(principal, ref) is True for ref in refs
+                ):
                     raise LeagueAPIError(422, "evidence_rejected", "one or more evidence references are not authorized")
                 updated = current.submit(
                     principal.subject_id, refs, expected_version=expected_version,
@@ -235,7 +262,15 @@ class LeagueWSGIApplication:
 
             if command in {"accept", "request-revision"}:
                 action = "work-order:accept" if command == "accept" else "work-order:request-revision"
+                event_type = "WORK_ORDER_ACCEPTED" if command == "accept" else "WORK_ORDER_REVISION_REQUESTED"
+                if body:
+                    raise LeagueAPIError(400, "body_not_allowed", command + " command does not accept a request body")
                 self._authorize(principal, action, current)
+                replay = self._replay_result(
+                    principal, order_id, expected_version, idempotency_key, event_type, lambda result: True,
+                )
+                if replay is not None:
+                    return self._order_response(replay, True)
                 if self.evidence_validator is None:
                     raise LeagueAPIError(503, "evidence_adapter_unavailable", "evidence registry adapter is not configured")
                 if not current.delivery_evidence_refs or not all(
@@ -244,16 +279,20 @@ class LeagueWSGIApplication:
                     raise LeagueAPIError(422, "evidence_rejected", "delivery evidence is not currently verifiable")
                 if command == "accept":
                     updated = current.accept(principal.subject_id, expected_version=expected_version)
-                    event_type = "WORK_ORDER_ACCEPTED"
                 else:
                     updated = current.request_revision(principal.subject_id, expected_version=expected_version)
-                    event_type = "WORK_ORDER_REVISION_REQUESTED"
                 return self._save(principal, current, updated, expected_version, idempotency_key, event_type)
 
             if command == "cancel":
                 self._authorize(principal, "work-order:cancel", current)
                 if body:
                     raise LeagueAPIError(400, "body_not_allowed", "cancel command does not accept a request body")
+                replay = self._replay_result(
+                    principal, order_id, expected_version, idempotency_key, "WORK_ORDER_CANCELLED",
+                    lambda result: True,
+                )
+                if replay is not None:
+                    return self._order_response(replay, True)
                 updated = current.cancel(principal.subject_id, expected_version=expected_version)
                 return self._save(principal, current, updated, expected_version, idempotency_key, "WORK_ORDER_CANCELLED")
 
@@ -268,7 +307,34 @@ class LeagueWSGIApplication:
             {"order_id", "title", "description", "required_skills", "budget", "currency", "deadline"},
             {"order_id", "title", "description", "required_skills", "budget", "currency", "deadline"},
         )
+        if not isinstance(data["required_skills"], list):
+            raise LeagueAPIError(400, "invalid_skills", "required_skills must be an array")
         key = self._header(environ, "HTTP_IDEMPOTENCY_KEY")
+        prior = self._find_event_for_key(principal, key)
+        if prior is not None:
+            if (
+                prior["event_type"] != "WORK_ORDER_CREATED"
+                or prior["actor_id"] != principal.subject_id
+                or prior["order_id"] != data["order_id"]
+                or prior["aggregate_version"] != 1
+            ):
+                raise LeagueAPIError(409, "idempotency_conflict", "Idempotency-Key was used for another command")
+            existing = prior["order"]
+            candidate = WorkOrder(
+                order_id=data["order_id"],
+                buyer_id=principal.subject_id,
+                title=data["title"],
+                description=data["description"],
+                required_skills=tuple(data["required_skills"]),
+                budget=Decimal(str(data["budget"])),
+                currency=data["currency"],
+                created_at=existing.created_at,
+                deadline=data["deadline"],
+            )
+            if _order_document(candidate) != _order_document(existing):
+                raise LeagueAPIError(409, "idempotency_conflict", "Idempotency-Key was reused with different content")
+            return {"order": _order_document(existing), "replayed": True, "_http_status": 200}
+
         created_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         order = WorkOrder(
             order_id=data["order_id"],
@@ -281,10 +347,27 @@ class LeagueWSGIApplication:
             created_at=created_at,
             deadline=data["deadline"],
         )
-        created = self.store.create(
-            principal.security_domain, order, event_id=self._event_id(), idempotency_key=key,
-            actor_id=principal.subject_id,
-        )
+        try:
+            created = self.store.create(
+                principal.security_domain, order, event_id=self._event_id(), idempotency_key=key,
+                actor_id=principal.subject_id,
+            )
+        except LeagueCommandConflict:
+            # A concurrent identical create may have committed after the first lookup.
+            prior = self._find_event_for_key(principal, key)
+            if prior is None or prior["event_type"] != "WORK_ORDER_CREATED" or prior["actor_id"] != principal.subject_id:
+                raise
+            existing = prior["order"]
+            comparable = WorkOrder(
+                order_id=data["order_id"], buyer_id=principal.subject_id,
+                title=data["title"], description=data["description"],
+                required_skills=tuple(data["required_skills"]),
+                budget=Decimal(str(data["budget"])), currency=data["currency"],
+                created_at=existing.created_at, deadline=data["deadline"],
+            )
+            if _order_document(comparable) != _order_document(existing):
+                raise LeagueAPIError(409, "idempotency_conflict", "Idempotency-Key was reused with different content")
+            return {"order": _order_document(existing), "replayed": True, "_http_status": 200}
         return {"order": _order_document(order), "replayed": not created, "_http_status": 201 if created else 200}
 
     def _save(
@@ -305,12 +388,51 @@ class LeagueWSGIApplication:
             event_type=event_type,
             actor_id=principal.subject_id,
         )
-        return {"order": _order_document(updated), "replayed": not changed}
+        return self._order_response(updated, not changed)
 
-    def _get_order(self, principal: LeaguePrincipal, order_id: str) -> WorkOrder:
-        if not order_id or "/" in order_id:
-            raise LeagueAPIError(400, "invalid_order_id", "work-order ID is invalid")
-        return self.store.get(principal.security_domain, order_id)
+    def _order_response(self, order: WorkOrder, replayed: bool):
+        return (
+            {"order": _order_document(order), "replayed": replayed},
+            [("ETag", f'"{order.version}"')],
+        )
+
+    def _order_at_version(self, principal: LeaguePrincipal, order_id: str, version: int) -> WorkOrder:
+        events = self.store.events(principal.security_domain, order_id)
+        for event in events:
+            if event["aggregate_version"] == version:
+                return event["order"]
+        current = self.store.get(principal.security_domain, order_id)
+        if current.version == version:
+            return current
+        raise LeagueAPIError(409, "version_conflict", "If-Match does not identify a stored work-order version")
+
+    def _find_event_for_key(self, principal: LeaguePrincipal, idempotency_key: str):
+        for event in self.store.events(principal.security_domain):
+            if event["idempotency_key"] == idempotency_key:
+                return event
+        return None
+
+    def _replay_result(
+        self,
+        principal: LeaguePrincipal,
+        order_id: str,
+        expected_version: int,
+        idempotency_key: str,
+        event_type: str,
+        matches: Callable[[WorkOrder], bool],
+    ) -> WorkOrder | None:
+        for event in self.store.events(principal.security_domain, order_id):
+            if event["idempotency_key"] != idempotency_key:
+                continue
+            if (
+                event["event_type"] != event_type
+                or event["actor_id"] != principal.subject_id
+                or event["aggregate_version"] != expected_version + 1
+                or not matches(event["order"])
+            ):
+                raise LeagueAPIError(409, "idempotency_conflict", "Idempotency-Key was reused with different content")
+            return event["order"]
+        return None
 
     def _authorize(self, principal: LeaguePrincipal, action: str, order: WorkOrder | None) -> None:
         try:
