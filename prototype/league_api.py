@@ -212,7 +212,10 @@ class LeagueWSGIApplication:
                     return self._order_response(replay, True)
                 if self.profile_resolver is None:
                     raise LeagueAPIError(503, "profile_adapter_unavailable", "profile registry adapter is not configured")
-                profile = self.profile_resolver(principal)
+                try:
+                    profile = self.profile_resolver(principal)
+                except Exception as exc:
+                    raise LeagueAPIError(503, "profile_adapter_failed", "participant profile lookup failed") from exc
                 if not isinstance(profile, ParticipantProfile) or profile.participant_id != principal.subject_id:
                     raise LeagueAPIError(403, "profile_unavailable", "verified participant profile is required")
                 updated = current.apply(profile, expected_version=expected_version)
@@ -252,9 +255,9 @@ class LeagueWSGIApplication:
                     return self._order_response(replay, True)
                 if self.evidence_validator is None:
                     raise LeagueAPIError(503, "evidence_adapter_unavailable", "evidence registry adapter is not configured")
-                if any(not isinstance(ref, str) for ref in refs) or not all(
-                    self.evidence_validator(principal, ref) is True for ref in refs
-                ):
+                if any(not isinstance(ref, str) for ref in refs):
+                    raise LeagueAPIError(400, "invalid_evidence_ref", "evidence references must be strings")
+                if not self._verify_evidence_refs(principal, refs):
                     raise LeagueAPIError(422, "evidence_rejected", "one or more evidence references are not authorized")
                 updated = current.submit(
                     principal.subject_id, refs, expected_version=expected_version,
@@ -274,8 +277,8 @@ class LeagueWSGIApplication:
                     return self._order_response(replay, True)
                 if self.evidence_validator is None:
                     raise LeagueAPIError(503, "evidence_adapter_unavailable", "evidence registry adapter is not configured")
-                if not current.delivery_evidence_refs or not all(
-                    self.evidence_validator(principal, ref) is True for ref in current.delivery_evidence_refs
+                if not current.delivery_evidence_refs or not self._verify_evidence_refs(
+                    principal, current.delivery_evidence_refs
                 ):
                     raise LeagueAPIError(422, "evidence_rejected", "delivery evidence is not currently verifiable")
                 if command == "accept":
@@ -434,6 +437,14 @@ class LeagueWSGIApplication:
                 raise LeagueAPIError(409, "idempotency_conflict", "Idempotency-Key was reused with different content")
             return event["order"]
         return None
+
+    def _verify_evidence_refs(self, principal: LeaguePrincipal, refs: Iterable[str]) -> bool:
+        if self.evidence_validator is None:
+            raise LeagueAPIError(503, "evidence_adapter_unavailable", "evidence registry adapter is not configured")
+        try:
+            return all(self.evidence_validator(principal, ref) is True for ref in refs)
+        except Exception as exc:
+            raise LeagueAPIError(503, "evidence_adapter_failed", "evidence verification failed") from exc
 
     def _authorize(self, principal: LeaguePrincipal, action: str, order: WorkOrder | None) -> None:
         try:
