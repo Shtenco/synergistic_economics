@@ -24,7 +24,7 @@ Run from the repository root:
 python -m unittest prototype.test_synergy_leagues -v
 ```
 
-This is an in-memory domain prototype. Authentication, persistence, API, audit/outbox, dispute handling, and settlement integration are not implemented.
+This domain module is in-memory; persistence and API capabilities are separate phase modules. Production identity, authorization, audit operations, dispute handling, and settlement integration are not implemented.
 
 ## SYNERGY LEAGUES phase 2 — durable work-order store
 
@@ -165,3 +165,15 @@ The seven-cell model has a single representative household cash pool, one shared
 Passing software tests validates only the tested invariants. It does not validate the SYNERGY economic thesis.
 
 Scenario outputs include a deterministic `event_log_digest` over the ordered event payload digests; it is an integrity checksum, not a cryptographic chain with previous-event linkage.
+
+
+## SYNERGY LEAGUES phase 3 — API boundary and transactional outbox
+
+- [league_api.py](league_api.py) exposes a small WSGI command API for creating, reading, applying to, assigning, submitting, reviewing, and cancelling work orders.
+- [API v1 contract](../schemas/synergy-leagues-api-v1.openapi.yaml) defines routes, version preconditions, idempotency headers, and request shapes.
+- [API and outbox design](../research/SYNERGY_LEAGUES_API_V1.md) documents the trusted adapter boundary and event payload.
+- Principal, authorization, participant-profile, and evidence-verification adapters are injected. Missing dependencies fail closed; no credential parser or production identity provider is included.
+- Work-order events are written atomically with the snapshot. `pending_outbox_events` yields unsigned, minimal `synergy.event.v1` envelopes; a separate signing and transport service must attest and deliver them before the consumer accepts them.
+- Delivery is at-least-once. The stable event ID lets the consumer deduplicate a resend after a publisher crash.
+
+This remains a prototype WSGI callable and single-host SQLite store. It is not a deployed or production-secure API and does not execute accounting entries, escrow, or payments.

@@ -122,6 +122,7 @@ class SQLiteLeagueStore:
                     order_id TEXT NOT NULL,
                     aggregate_version INTEGER NOT NULL CHECK (aggregate_version >= 1),
                     event_type TEXT NOT NULL,
+                    actor_id TEXT NOT NULL DEFAULT 'system:prototype',
                     payload_json TEXT NOT NULL,
                     payload_sha256 TEXT NOT NULL,
                     recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -146,8 +147,37 @@ class SQLiteLeagueStore:
                 BEGIN
                     SELECT RAISE(ABORT, 'league work-order events are append-only');
                 END;
+
+                CREATE TABLE IF NOT EXISTS league_outbox_delivery (
+                    security_domain TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    published_at TEXT NOT NULL,
+                    PRIMARY KEY (security_domain, event_id),
+                    FOREIGN KEY (security_domain, event_id)
+                        REFERENCES league_work_order_events(security_domain, event_id)
+                );
+
+                CREATE TRIGGER IF NOT EXISTS league_outbox_delivery_no_update
+                BEFORE UPDATE ON league_outbox_delivery
+                BEGIN
+                    SELECT RAISE(ABORT, 'league outbox delivery markers are immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS league_outbox_delivery_no_delete
+                BEFORE DELETE ON league_outbox_delivery
+                BEGIN
+                    SELECT RAISE(ABORT, 'league outbox delivery markers are immutable');
+                END;
                 """
             )
+            event_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(league_work_order_events)")
+            }
+            if "actor_id" not in event_columns:
+                connection.execute(
+                    "ALTER TABLE league_work_order_events "
+                    "ADD COLUMN actor_id TEXT NOT NULL DEFAULT 'system:prototype'"
+                )
         finally:
             connection.close()
 
@@ -191,6 +221,7 @@ class SQLiteLeagueStore:
         event_type: str,
         payload: str,
         digest: str,
+        actor_id: str,
     ) -> None:
         sequence = connection.execute(
             """
@@ -203,12 +234,12 @@ class SQLiteLeagueStore:
             """
             INSERT INTO league_work_order_events
                 (security_domain, sequence, event_id, idempotency_key, order_id,
-                 aggregate_version, event_type, payload_json, payload_sha256)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 aggregate_version, event_type, actor_id, payload_json, payload_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 domain, sequence, event_id, idempotency_key, order.order_id,
-                order.version, event_type, payload, digest,
+                order.version, event_type, actor_id, payload, digest,
             ),
         )
 
@@ -219,10 +250,12 @@ class SQLiteLeagueStore:
         *,
         event_id: str,
         idempotency_key: str,
+        actor_id: str = "system:prototype",
     ) -> bool:
         domain = _required(security_domain, "security_domain")
         event_id = _required(event_id, "event_id")
         idempotency_key = _required(idempotency_key, "idempotency_key")
+        actor_id = _required(actor_id, "actor_id")
         if order.version != 1 or order.status != WorkStatus.OPEN:
             raise LeagueStoreError("new work orders must begin at version 1 in OPEN state")
         document = _order_document(order)
@@ -248,7 +281,7 @@ class SQLiteLeagueStore:
             )
             self._append_event(
                 connection, domain, order, event_id, idempotency_key,
-                "WORK_ORDER_CREATED", payload, digest,
+                "WORK_ORDER_CREATED", payload, digest, actor_id,
             )
             connection.commit()
             return True
@@ -270,11 +303,13 @@ class SQLiteLeagueStore:
         event_id: str,
         idempotency_key: str,
         event_type: str,
+        actor_id: str = "system:prototype",
     ) -> bool:
         domain = _required(security_domain, "security_domain")
         event_id = _required(event_id, "event_id")
         idempotency_key = _required(idempotency_key, "idempotency_key")
         event_type = _required(event_type, "event_type")
+        actor_id = _required(actor_id, "actor_id")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         if order.version != expected_version + 1:
@@ -320,7 +355,7 @@ class SQLiteLeagueStore:
                 raise LeagueVersionConflict("concurrent work-order update detected")
             self._append_event(
                 connection, domain, order, event_id, idempotency_key,
-                event_type, payload, digest,
+                event_type, payload, digest, actor_id,
             )
             connection.commit()
             return True
@@ -363,7 +398,8 @@ class SQLiteLeagueStore:
                 rows = connection.execute(
                     """
                     SELECT sequence, event_id, idempotency_key, order_id,
-                           aggregate_version, event_type, payload_json, payload_sha256
+                           aggregate_version, event_type, actor_id, recorded_at,
+                           payload_json, payload_sha256
                     FROM league_work_order_events
                     WHERE security_domain = ? ORDER BY sequence
                     """,
@@ -373,7 +409,8 @@ class SQLiteLeagueStore:
                 rows = connection.execute(
                     """
                     SELECT sequence, event_id, idempotency_key, order_id,
-                           aggregate_version, event_type, payload_json, payload_sha256
+                           aggregate_version, event_type, actor_id, recorded_at,
+                           payload_json, payload_sha256
                     FROM league_work_order_events
                     WHERE security_domain = ? AND order_id = ? ORDER BY sequence
                     """,
@@ -391,9 +428,114 @@ class SQLiteLeagueStore:
                     "order_id": row["order_id"],
                     "aggregate_version": row["aggregate_version"],
                     "event_type": row["event_type"],
+                    "actor_id": row["actor_id"],
+                    "recorded_at": row["recorded_at"],
                     "order": _order_from_document(json.loads(payload)),
                 })
             return tuple(result)
+        finally:
+            connection.close()
+
+    def pending_outbox_events(
+        self, security_domain: str, *, limit: int = 100
+    ) -> tuple[dict[str, Any], ...]:
+        """Return unsigned, privacy-minimized event envelopes awaiting delivery.
+
+        The work-order snapshot/event transaction is the outbox write. Delivery is
+        at-least-once: call mark_outbox_published only after transport succeeds.
+        The publisher must add a producer attestation before cross-service use.
+        """
+        domain = _required(security_domain, "security_domain")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000")
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT e.event_id, e.idempotency_key, e.order_id, e.aggregate_version,
+                       e.actor_id, e.recorded_at, e.payload_json, e.payload_sha256
+                FROM league_work_order_events AS e
+                LEFT JOIN league_outbox_delivery AS d
+                  ON d.security_domain = e.security_domain AND d.event_id = e.event_id
+                WHERE e.security_domain = ? AND d.event_id IS NULL
+                ORDER BY e.sequence LIMIT ?
+                """,
+                (domain, limit),
+            ).fetchall()
+            envelopes = []
+            for row in rows:
+                stored_order_json = row["payload_json"]
+                if hashlib.sha256(stored_order_json.encode("utf-8")).hexdigest() != row["payload_sha256"]:
+                    raise LeagueStoreError("stored work-order event digest mismatch")
+                order = _order_from_document(json.loads(stored_order_json))
+                if order.order_id != row["order_id"] or order.version != row["aggregate_version"]:
+                    raise LeagueStoreError("stored work-order event metadata mismatch")
+                payload = {
+                    "tenant_id": domain,
+                    "entity": {
+                        "schema_id": "synergy.league.work-order-ref",
+                        "work_order_id": order.order_id,
+                        "version": order.version,
+                        "status": order.status.value,
+                    },
+                }
+                payload_json, payload_digest = _canonical(payload)
+                event_id = row["event_id"]
+                key = row["idempotency_key"]
+                recorded_at = row["recorded_at"]
+                envelopes.append({
+                    "schema_version": "synergy.event.v1",
+                    "event_id": event_id,
+                    "event_type": "league.work_order." + order.status.value,
+                    "aggregate_type": "economic_marketplace_tenant",
+                    "aggregate_id": domain,
+                    "aggregate_version": row["aggregate_version"],
+                    "event_ordinal": 0,
+                    "occurred_at": recorded_at,
+                    "recorded_at": recorded_at,
+                    "actor_id": row["actor_id"],
+                    "authority_ref": event_id,
+                    "idempotency_key": key,
+                    "command_id": key,
+                    "correlation_id": event_id,
+                    "causation_id": key,
+                    "payload": json.loads(payload_json),
+                    "evidence_refs": [],
+                    "payload_digest": payload_digest,
+                    "attestation": None,
+                })
+            return tuple(envelopes)
+        finally:
+            connection.close()
+
+    def mark_outbox_published(self, security_domain: str, event_id: str) -> bool:
+        """Append a delivery marker after successful transport; duplicate marks are no-ops."""
+        domain = _required(security_domain, "security_domain")
+        event_id = _required(event_id, "event_id")
+        from datetime import datetime, timezone
+
+        published_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            exists = connection.execute(
+                "SELECT 1 FROM league_work_order_events WHERE security_domain=? AND event_id=?",
+                (domain, event_id),
+            ).fetchone()
+            if exists is None:
+                raise LeagueOrderNotFound(event_id)
+            changed = connection.execute(
+                """
+                INSERT INTO league_outbox_delivery (security_domain, event_id, published_at)
+                VALUES (?, ?, ?) ON CONFLICT(security_domain, event_id) DO NOTHING
+                """,
+                (domain, event_id, published_at),
+            ).rowcount
+            connection.commit()
+            return changed == 1
+        except Exception:
+            connection.rollback()
+            raise
         finally:
             connection.close()
 

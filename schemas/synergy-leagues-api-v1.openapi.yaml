@@ -1,0 +1,184 @@
+openapi: 3.1.0
+info:
+  title: SYNERGY LEAGUES API
+  version: 1.0.0
+  description: >
+    Work-order commands. A deployment edge must validate Bearer credentials and
+    inject a trusted principal before this WSGI application. The API does not
+    interpret tokens itself.
+servers:
+  - url: https://api.example.invalid
+security:
+  - bearerAuth: []
+paths:
+  /v1/work-orders:
+    post:
+      operationId: createWorkOrder
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkOrder'
+      responses:
+        '201':
+          description: Created; returns version 1 and an ETag.
+        '200':
+          description: Idempotent replay of the same create command.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /v1/work-orders/{order_id}:
+    get:
+      operationId: getWorkOrder
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Authorized work-order snapshot; ETag is the aggregate version.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /v1/work-orders/{order_id}/commands/{command}:
+    post:
+      operationId: transitionWorkOrder
+      description: >
+        Supported command values are apply, assign, submit, accept,
+        request-revision, and cancel. Every command requires If-Match and
+        Idempotency-Key. Profile and evidence operations fail closed when their
+        trusted adapters are not configured.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/Command'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/EmptyCommand'
+                - $ref: '#/components/schemas/AssignCommand'
+                - $ref: '#/components/schemas/SubmitCommand'
+      responses:
+        '200':
+          description: Updated work-order snapshot and new ETag.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Validated at deployment edge; not parsed by the WSGI app.
+  parameters:
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    Command:
+      name: command
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [apply, assign, submit, accept, request-revision, cancel]
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^"?[1-9][0-9]*"?$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+  schemas:
+    CreateWorkOrder:
+      type: object
+      additionalProperties: false
+      required: [order_id, title, description, required_skills, budget, currency, deadline]
+      properties:
+        order_id: { type: string, minLength: 1, maxLength: 128 }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        description: { type: string, minLength: 1, maxLength: 10000 }
+        required_skills:
+          type: array
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 100 }
+        budget:
+          oneOf:
+            - { type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
+            - { type: number, exclusiveMinimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        deadline: { type: string, format: date-time }
+    EmptyCommand:
+      type: object
+      additionalProperties: false
+    AssignCommand:
+      type: object
+      additionalProperties: false
+      required: [participant_id]
+      properties:
+        participant_id: { type: string, minLength: 1, maxLength: 128 }
+        payout_shares:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [recipient_id, basis_points]
+            properties:
+              recipient_id: { type: string, minLength: 1, maxLength: 128 }
+              basis_points: { type: integer, minimum: 1, maximum: 10000 }
+    SubmitCommand:
+      type: object
+      additionalProperties: false
+      required: [evidence_refs]
+      properties:
+        evidence_refs:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 512 }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
