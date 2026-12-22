@@ -481,7 +481,7 @@ class SQLiteLeagueStore:
                 envelopes.append({
                     "schema_version": "synergy.event.v1",
                     "event_id": event_id,
-                    "event_type": "league.work_order.changed",
+                    "event_type": "league.work_order." + order.status.value,
                     "aggregate_type": "economic_marketplace_tenant",
                     "aggregate_id": domain,
                     "aggregate_version": row["aggregate_version"],
