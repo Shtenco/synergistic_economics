@@ -453,7 +453,7 @@ class SQLiteLeagueStore:
             rows = connection.execute(
                 """
                 SELECT e.event_id, e.idempotency_key, e.order_id, e.aggregate_version,
-                       e.actor_id, e.recorded_at, e.payload_json
+                       e.actor_id, e.recorded_at, e.payload_json, e.payload_sha256
                 FROM league_work_order_events AS e
                 LEFT JOIN league_outbox_delivery AS d
                   ON d.security_domain = e.security_domain AND d.event_id = e.event_id
@@ -464,7 +464,10 @@ class SQLiteLeagueStore:
             ).fetchall()
             envelopes = []
             for row in rows:
-                order = _order_from_document(json.loads(row["payload_json"]))
+                stored_order_json = row["payload_json"]
+                if hashlib.sha256(stored_order_json.encode("utf-8")).hexdigest() != row["payload_sha256"]:
+                    raise LeagueStoreError("stored work-order event digest mismatch")
+                order = _order_from_document(json.loads(stored_order_json))
                 payload = {
                     "tenant_id": domain,
                     "entity": {
