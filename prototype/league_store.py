@@ -468,6 +468,8 @@ class SQLiteLeagueStore:
                 if hashlib.sha256(stored_order_json.encode("utf-8")).hexdigest() != row["payload_sha256"]:
                     raise LeagueStoreError("stored work-order event digest mismatch")
                 order = _order_from_document(json.loads(stored_order_json))
+                if order.order_id != row["order_id"] or order.version != row["aggregate_version"]:
+                    raise LeagueStoreError("stored work-order event metadata mismatch")
                 payload = {
                     "tenant_id": domain,
                     "entity": {
