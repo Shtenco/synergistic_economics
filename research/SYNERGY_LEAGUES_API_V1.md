@@ -33,6 +33,8 @@ The server derives the buyer/reviewer/submitter identity from the verified princ
 
 The economic event log is the durable source for the transactional outbox: the event row is written in the same SQLite transaction as its work-order snapshot. The delivery marker is separate and append-only. A publisher reads pending rows, constructs a `synergy.event.v1` envelope, obtains a producer attestation from an injected signing service, sends it, then records delivery. A crash after send and before the marker can redeliver; consumers must deduplicate by stable `event_id`.
 
+The event type reflects the current state: `league.work_order.open`, `league.work_order.assigned`, `league.work_order.submitted`, `league.work_order.revision_requested`, `league.work_order.accepted`, or `league.work_order.cancelled`. The metaverse consumer rejects a status/type mismatch and stores only the latest event type and aggregate version.
+
 Only this minimal projection is exported:
 
 ```json
