@@ -186,7 +186,8 @@ class LeagueWSGIApplication:
 
         if len(parts) == 2 and method == "POST":
             body = self._read_body(environ)
-            return self._create(principal, body, environ), []
+            created = self._create(principal, body, environ)
+            return created, [("ETag", f'"{created["order"]["version"]}"')]
         if len(parts) == 3 and method == "GET":
             order = self._get_order(principal, parts[2])
             self._authorize(principal, "work-order:read", order)
